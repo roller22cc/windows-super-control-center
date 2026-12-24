@@ -27,25 +27,38 @@ python windows_control_center.py
 
 也可以双击 `start_windows_super_control_center.bat`。若不安装 `psutil`，指令库和系统入口仍可使用。
 
+## 下载 Windows EXE
+
+从 [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases) 下载 Windows x64 版本。发布包包含 `SHA256SUMS.txt`，可在 PowerShell 中验证：
+
+```powershell
+Get-FileHash .\\WindowsControlCenter.exe -Algorithm SHA256
+```
+
+将显示的 SHA256 值与 `SHA256SUMS.txt` 中的值比较，必须完全一致。
+
+## 安全与签名说明
+
+- 发布工作流会运行 Python 依赖漏洞审计，并生成 SHA-256 校验文件和 GitHub 构建来源证明（provenance attestation）。
+- Authenticode 代码签名仅在仓库配置了 `WINDOWS_SIGNING_CERT_BASE64` 和 `WINDOWS_SIGNING_CERT_PASSWORD` 两个 Actions Secrets 后启用。
+- 未配置有效代码签名证书时，EXE 仍然是未签名程序，Windows SmartScreen 仍可能显示警告。SHA-256 和构建证明用于校验来源/完整性，不等同于代码签名，也不会自动消除 SmartScreen 警告。
+- 终端命令默认只复制，不由应用自动执行；打开系统入口前会显示确认提示。
+- 进程页为只读，不提供结束进程功能。
+- 不会自动删除文件、修改注册表或关闭 Windows 服务。
+- 自定义命令由用户自行提供；运行前务必确认命令内容和来源。
+- 不要关闭 Microsoft Defender 或其他安全软件来绕过 SmartScreen。
+
 ## 打包为 EXE
 
 双击 `build_exe.bat`，脚本将安装 PyInstaller 并生成 `dist/WindowsControlCenter.exe`。
-
-## 安全设计
-
-- 终端命令默认只复制，不由应用自动执行。
-- 打开系统入口前会显示确认提示。
-- 进程页为只读，不提供结束进程功能。
-- 不会自动删除文件、修改注册表或关闭 Windows 服务。
-- 部分系统工具可能因 Windows 版本、组件或账户权限而不可用。
 
 ## 配置
 
 收藏和自定义命令保存在 `%APPDATA%\\WindowsControlCenter\\settings.json`。
 
-## 开发状态
+## 测试与兼容性
 
-这是一个早期版本。代码已完成静态语法检查；完整 UI 和系统行为仍需在真实 Windows 10/11 设备上测试。欢迎提交问题和改进建议。
+GitHub Actions 会在 Windows Server 2022/2025 环境中，对 Python 3.9、3.12 和 3.13 运行编译及冒烟测试。这些 CI 测试不能替代真实 Windows 10/11 桌面、不同硬件和安全软件环境下的实机测试。
 
 ## 许可证
 
