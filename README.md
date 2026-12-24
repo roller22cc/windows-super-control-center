@@ -25,7 +25,11 @@ python -m pip install -r requirements.txt
 python windows_control_center.py
 ```
 
-也可以双击 `启动Windows超级控制中心.bat`。若不安装 `psutil`，指令库和系统入口仍可使用。
+也可以双击 `start_windows_super_control_center.bat`。若不安装 `psutil`，指令库和系统入口仍可使用。
+
+## 打包为 EXE
+
+双击 `build_exe.bat`，脚本将安装 PyInstaller 并生成 `dist/WindowsControlCenter.exe`。
 
 ## 安全设计
 
@@ -41,13 +45,8 @@ python windows_control_center.py
 
 ## 开发状态
 
-这是一个社区可改进的早期版本。当前代码完成静态语法检查；完整 UI 和系统行为仍需在真实 Windows 10/11 设备上测试。欢迎提交问题和改进建议。
+这是一个早期版本。代码已完成静态语法检查；完整 UI 和系统行为仍需在真实 Windows 10/11 设备上测试。欢迎提交问题和改进建议。
 
-## 发布到 GitHub
+## 许可证
 
-1. 在 GitHub 创建一个空仓库（不要预先添加 README、许可证或 .gitignore）。
-2. 在本项目目录双击 `publish_to_github.bat`。
-3. 粘贴 GitHub 仓库 HTTPS 或 SSH 地址，并按提示完成 Git 身份与登录。
-4. 脚本会创建本地 Git 提交并推送 `main` 分支。脚本不会要求把 GitHub Token 写入文件。
-
-本项目暂未附带开源许可证。发布前请决定是否采用 MIT、Apache-2.0 或其他许可证；没有许可证时，默认不授予他人复制、修改和分发代码的许可。
+本项目采用 [MIT License](LICENSE)。
