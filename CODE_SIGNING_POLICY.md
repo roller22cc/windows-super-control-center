@@ -6,6 +6,8 @@ Repository: https://github.com/roller22cc/windows-super-control-center
 License: MIT
 
 ## Code signing provider
+
+Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 Free code signing provided by SignPath.io, certificate by SignPath Foundation.
 
 This project intends to use the SignPath Foundation certificate for official Windows release binaries after the project has been accepted and the signing configuration has been approved. Every release signing request will require manual approval. No unsigned build will be represented as signed.
