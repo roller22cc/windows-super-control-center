@@ -17,9 +17,6 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
-    env:
-      SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}
-      SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -42,6 +39,9 @@ jobs:
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name WindowsControlCenter windows_control_center.py
 
       - name: Sign EXE when certificate is configured, otherwise record unsigned status
+        env:
+          SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
         shell: pwsh
         run: |
           if ([string]::IsNullOrWhiteSpace($env:SIGN_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGN_CERT_PASSWORD)) {
