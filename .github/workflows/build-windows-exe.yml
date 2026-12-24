@@ -17,6 +17,9 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    env:
+      SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}
+      SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
     steps:
       - name: Check out source
         uses: actions/checkout@v5
@@ -38,27 +41,24 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name WindowsControlCenter windows_control_center.py
 
-      - name: Authenticode-sign EXE when signing certificate is configured
-        if: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 != '' && secrets.WINDOWS_SIGNING_CERT_PASSWORD != '' }}
+      - name: Sign EXE when certificate is configured, otherwise record unsigned status
         shell: pwsh
-        env:
-          SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}
-          SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
         run: |
-          $certPath = Join-Path $env:RUNNER_TEMP 'windows-signing-cert.pfx'
-          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
-          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
-          if (-not $signtool) { throw 'Windows SDK signtool.exe was not found.' }
-          & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $certPath /p $env:SIGN_CERT_PASSWORD 'dist/WindowsControlCenter.exe'
-          if ($LASTEXITCODE -ne 0) { throw 'Authenticode signing failed.' }
-          & $signtool.FullName verify /pa /v 'dist/WindowsControlCenter.exe'
-          if ($LASTEXITCODE -ne 0) { throw 'Authenticode signature verification failed.' }
-          Remove-Item $certPath -Force
-
-      - name: Mark EXE as unsigned when no certificate is configured
-        if: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 == '' || secrets.WINDOWS_SIGNING_CERT_PASSWORD == '' }}
-        run: |
-          "Authenticode signature: NOT SIGNED (no signing certificate configured)." | Out-File -FilePath dist/SIGNING-STATUS.txt -Encoding ascii
+          if ([string]::IsNullOrWhiteSpace($env:SIGN_CERT_BASE64) -or [string]::IsNullOrWhiteSpace($env:SIGN_CERT_PASSWORD)) {
+            "Authenticode signature: NOT SIGNED. Configure WINDOWS_SIGNING_CERT_BASE64 and WINDOWS_SIGNING_CERT_PASSWORD repository Actions secrets to enable signing." | Set-Content 'dist/SIGNING-STATUS.txt' -Encoding ascii
+            Write-Host 'No Authenticode certificate configured; continuing with checksum and provenance.'
+          } else {
+            $certPath = Join-Path $env:RUNNER_TEMP 'windows-signing-cert.pfx'
+            [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
+            $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+            if (-not $signtool) { throw 'Windows SDK signtool.exe was not found.' }
+            & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $certPath /p $env:SIGN_CERT_PASSWORD 'dist/WindowsControlCenter.exe'
+            if ($LASTEXITCODE -ne 0) { throw 'Authenticode signing failed.' }
+            & $signtool.FullName verify /pa /v 'dist/WindowsControlCenter.exe'
+            if ($LASTEXITCODE -ne 0) { throw 'Authenticode signature verification failed.' }
+            Remove-Item $certPath -Force
+            'Authenticode signature: SIGNED and verified.' | Set-Content 'dist/SIGNING-STATUS.txt' -Encoding ascii
+          }
 
       - name: Generate SHA-256 checksum
         shell: pwsh
