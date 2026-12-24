@@ -37,6 +37,10 @@ Get-FileHash .\\WindowsControlCenter.exe -Algorithm SHA256
 
 将显示的 SHA256 值与 `SHA256SUMS.txt` 中的值比较，必须完全一致。
 
+## Code signing policy
+
+本项目的代码签名提供方、维护者角色、手动签名审批和隐私政策见 [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)。
+
 ## 安全与签名说明
 
 - 发布工作流会运行 Python 依赖漏洞审计，并生成 SHA-256 校验文件和 GitHub 构建来源证明（provenance attestation）。
