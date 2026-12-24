@@ -1,9 +1,8 @@
-name: Build Windows EXE and attach to V3 release
+name: Secure Windows EXE release
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
     paths:
       - '.github/workflows/build-windows-exe.yml'
       - 'windows_control_center.py'
@@ -12,40 +11,93 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   build-windows:
     runs-on: windows-latest
     steps:
       - name: Check out source
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pyinstaller
+          python -m pip install -r requirements.txt pyinstaller pip-audit
+
+      - name: Audit Python dependencies
+        run: python -m pip_audit -r requirements.txt
 
       - name: Build standalone EXE
         run: |
           python -m PyInstaller --noconfirm --clean --onefile --windowed --name WindowsControlCenter windows_control_center.py
 
+      - name: Authenticode-sign EXE when signing certificate is configured
+        if: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 != '' && secrets.WINDOWS_SIGNING_CERT_PASSWORD != '' }}
+        shell: pwsh
+        env:
+          SIGN_CERT_BASE64: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 }}
+          SIGN_CERT_PASSWORD: ${{ secrets.WINDOWS_SIGNING_CERT_PASSWORD }}
+        run: |
+          $certPath = Join-Path $env:RUNNER_TEMP 'windows-signing-cert.pfx'
+          [IO.File]::WriteAllBytes($certPath, [Convert]::FromBase64String($env:SIGN_CERT_BASE64))
+          $signtool = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          if (-not $signtool) { throw 'Windows SDK signtool.exe was not found.' }
+          & $signtool.FullName sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com /f $certPath /p $env:SIGN_CERT_PASSWORD 'dist/WindowsControlCenter.exe'
+          if ($LASTEXITCODE -ne 0) { throw 'Authenticode signing failed.' }
+          & $signtool.FullName verify /pa /v 'dist/WindowsControlCenter.exe'
+          if ($LASTEXITCODE -ne 0) { throw 'Authenticode signature verification failed.' }
+          Remove-Item $certPath -Force
+
+      - name: Mark EXE as unsigned when no certificate is configured
+        if: ${{ secrets.WINDOWS_SIGNING_CERT_BASE64 == '' || secrets.WINDOWS_SIGNING_CERT_PASSWORD == '' }}
+        run: |
+          "Authenticode signature: NOT SIGNED (no signing certificate configured)." | Out-File -FilePath dist/SIGNING-STATUS.txt -Encoding ascii
+
+      - name: Generate SHA-256 checksum
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash 'dist/WindowsControlCenter.exe' -Algorithm SHA256).Hash.ToLower()
+          "$hash  WindowsControlCenter.exe" | Set-Content 'dist/SHA256SUMS.txt' -Encoding ascii
+
+      - name: Create build provenance attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: dist/WindowsControlCenter.exe
+
       - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: WindowsControlCenter-Windows-x64
-          path: dist/WindowsControlCenter.exe
+          path: |
+            dist/WindowsControlCenter.exe
+            dist/SHA256SUMS.txt
+            dist/SIGNING-STATUS.txt
           if-no-files-found: error
           retention-days: 30
 
-      - name: Attach EXE to V3.0.0 GitHub Release
+      - name: Publish secure V3.0.1 release assets
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v3.0.0
-          files: dist/WindowsControlCenter.exe
+          tag_name: v3.0.1
+          target_commitish: main
+          name: Windows Super Control Center V3.0.1
+          body: |
+            Security-focused maintenance release.
+
+            - Windows x64 standalone executable.
+            - SHA-256 checksum included for download verification.
+            - GitHub build provenance attestation generated.
+            - Authenticode signing is applied only when repository signing secrets are configured. Otherwise the executable remains unsigned and SmartScreen warnings may still appear.
+          files: |
+            dist/WindowsControlCenter.exe
+            dist/SHA256SUMS.txt
+            dist/SIGNING-STATUS.txt
           overwrite_files: true
           fail_on_unmatched_files: true
