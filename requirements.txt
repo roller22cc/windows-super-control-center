@@ -1,0 +1,2 @@
+# Optional dependency for live CPU, memory, disk and process information
+psutil>=5.9.0
