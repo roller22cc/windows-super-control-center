@@ -1,5 +1,6 @@
 """V4 service tests for data contracts, input validation and safe restore."""
 import json, tempfile, unittest, zipfile
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 from wsc import services
@@ -79,7 +80,7 @@ class V4ServiceTests(unittest.TestCase):
 
     def test_game_session_tracker_detects_start_and_end_and_averages(self):
         tracker = services.GameSessionTracker()
-        start = datetime(2026, 1, 1, 10, 0, tzinfo=__import__("datetime").timezone.utc)
+        start = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
         game = [{"pid": 123, "name": "Test Game"}]
         first = tracker.update(game, 40, 50, now=start)
         self.assertEqual(first["started"], ["Test Game"])
