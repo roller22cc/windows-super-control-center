@@ -53,9 +53,11 @@ python windows_control_center.py
 - 报告不收集进程命令行、文件内容或用户文件路径。
 - 未配置有效 Authenticode 证书时，Windows EXE 保持未签名；SHA-256 校验和构建证明不等同于代码签名，也不会自动消除 SmartScreen 警告。
 
-## 测试
+## 测试与安全自动化
 
-GitHub Actions 对 Windows Server 2022/2025 与 Python 3.9、3.12、3.13 执行编译和服务测试；支持的 Python 版本还会执行 V4 UI 启动检查。CI 通过不等同于在所有 Windows 10/11 设备、显卡驱动及安全软件组合上的实机验证。
+GitHub Actions 对 Windows Server 2022/2025 与 Python 3.9、3.12、3.13 执行编译和服务测试；支持的 Python 版本还会执行 V4 UI 启动检查。V4 预览构建和候选包会运行 pip-audit 依赖漏洞检查。CodeQL 会对 Python 代码执行定期和 PR 安全分析；Dependabot 每周检查 Python 与 GitHub Actions 依赖更新。
+
+CI 通过不等同于在所有 Windows 10/11 设备、显卡驱动及安全软件组合上的实机验证，也不等同于独立渗透测试或安全认证。安全问题报告方式见 [SECURITY.md](SECURITY.md)。
 
 ## 发布与签名
 
