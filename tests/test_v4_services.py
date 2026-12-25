@@ -9,6 +9,30 @@ class V4ServiceTests(unittest.TestCase):
     def test_hardware_snapshot_contract(self):
         item=services.hardware_snapshot()
         self.assertTrue(item.platform); self.assertTrue(item.hostname)
+    def test_gpu_metric_normalizer_handles_amd_metrics(self):
+        raw = {"average_gfx_activity": 42, "vram_used": 2048, "vram_total": 8192,
+               "edge_temperature": 63, "socket_power": 120}
+        result = services._normalize_gpu_metrics("AMD Radeon Test", raw, "AMD SMI")
+        self.assertEqual(result["utilization_percent"], 42.0)
+        self.assertEqual(result["memory_used_mb"], 2048.0)
+        self.assertEqual(result["temperature_c"], 63.0)
+        self.assertEqual(result["power_w"], 120.0)
+
+    def test_gpu_snapshot_reports_intel_inventory_without_fake_telemetry(self):
+        class Result:
+            def __init__(self, returncode, stdout=""):
+                self.returncode, self.stdout, self.stderr = returncode, stdout, ""
+        payload = json.dumps({"Name": "Intel(R) Arc(TM) Graphics", "AdapterRAM": 8589934592,
+                              "DriverVersion": "1.0", "Status": "OK", "PNPDeviceID": "PCI\\\\VEN_8086"})
+        with patch.object(services.os, "name", "nt"), patch.object(
+            services.subprocess, "run", side_effect=[Result(1), Result(1), Result(0, payload)]
+        ):
+            result = services.gpu_snapshot()
+        self.assertTrue(result["available"])
+        self.assertFalse(result["telemetry"])
+        self.assertEqual(result["devices"][0]["vendor"], "Intel")
+        self.assertIsNone(result["devices"][0]["temperature_c"])
+
     def test_gpu_snapshot_falls_back_to_windows_adapter_inventory(self):
         class Result:
             def __init__(self, returncode, stdout=""):
