@@ -205,10 +205,21 @@ class ControlCenter:
         if not messagebox.askyesno('确认打开',f'将通过 Windows 打开以下入口：\n\n{cmd}\n\n继续吗？'): return
         try:
             if sys.platform!='win32': messagebox.showwarning('平台限制','此操作仅支持 Windows 10/11'); return
-            if cmd.startswith('ms-settings:'): os.startfile(cmd)
-            elif cmd.startswith('shell:') or cmd.startswith('%'):
-                subprocess.Popen(['explorer.exe',cmd])
-            else: subprocess.Popen(['cmd.exe','/c','start','',cmd],shell=False)
+            if not isinstance(cmd, str) or not cmd.strip() or len(cmd) > 2048:
+                raise ValueError('打开目标无效。')
+            if any(ord(char) < 32 for char in cmd):
+                raise ValueError('打开目标包含非法控制字符。')
+            target = cmd.strip()
+            if target.startswith('ms-settings:'):
+                os.startfile(target)
+            elif target.startswith('shell:') or target.startswith('%'):
+                subprocess.Popen(['explorer.exe', target], shell=False)
+            elif target.lower() in {'control', 'taskmgr', 'cleanmgr', 'resmon', 'winver'}:
+                subprocess.Popen([target], shell=False)
+            else:
+                # ShellExecute opens a file/URI via its registered handler; never pass
+                # user-controlled text through cmd.exe, even with shell=False.
+                os.startfile(target)
             self.status.set('已发送打开请求：'+cmd)
         except Exception as ex: messagebox.showerror('打开失败',str(ex))
     def favorite_selected(self):
