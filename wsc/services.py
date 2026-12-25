@@ -1,6 +1,6 @@
 """Safe, read-mostly V4 service layer."""
 from __future__ import annotations
-import ipaddress, json, os, platform, re, socket, subprocess, tempfile, time, zipfile
+import ipaddress, json, os, platform, re, socket, subprocess, tempfile, time, zipfile\nfrom datetime import datetime, timedelta
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -9,7 +9,7 @@ try:
 except Exception:
     psutil = None
 APP_DIR = Path(os.getenv("APPDATA") or Path.home()) / "WindowsControlCenter"
-SETTINGS_FILE = APP_DIR / "settings.json"
+SETTINGS_FILE = APP_DIR / "settings.json"\nSCHEDULE_FILE = APP_DIR / "scheduled-actions.json"
 
 @dataclass
 class HardwareSnapshot:
@@ -35,6 +35,36 @@ def hardware_snapshot() -> HardwareSnapshot:
         return HardwareSnapshot(platform.platform(), platform.node(), float(psutil.cpu_percent(interval=0.1)), psutil.cpu_count(logical=True), float(memory.percent), round(memory.used/1024**3,2), round(memory.total/1024**3,2), float(disk.percent), round(disk.used/1024**3,2), round(disk.total/1024**3,2), "数据来自本机只读系统指标。")
     except Exception as exc:
         return HardwareSnapshot(platform.platform(), platform.node(), None, None, None, None, None, None, None, None, "硬件信息读取失败：" + str(exc))
+
+
+
+def hardware_inventory_snapshot() -> Dict[str, Any]:
+    """Read basic CPU, motherboard, BIOS and physical-memory inventory via CIM."""
+    if os.name != "nt":
+        return {"available": False, "note": "硬件清单查询仅在 Windows 中启用。"}
+    queries = {
+        "cpu": "Get-CimInstance Win32_Processor | Select-Object Name,NumberOfCores,NumberOfLogicalProcessors,MaxClockSpeed",
+        "baseboard": "Get-CimInstance Win32_BaseBoard | Select-Object Manufacturer,Product,Version",
+        "bios": "Get-CimInstance Win32_BIOS | Select-Object Manufacturer,SMBIOSBIOSVersion,ReleaseDate",
+        "memory": "Get-CimInstance Win32_PhysicalMemory | Select-Object BankLabel,Capacity,Speed,Manufacturer,PartNumber"
+    }
+    result_data = {"available": True, "items": {}, "note": "只读硬件清单；部分 OEM 字段可能为空。"}
+    for key, command in queries.items():
+        try:
+            result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                                     command + " | ConvertTo-Json -Compress"],
+                capture_output=True, text=True, timeout=12, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if result.returncode != 0 or not result.stdout.strip():
+                result_data["items"][key] = []
+                continue
+            payload = json.loads(result.stdout)
+            rows = payload if isinstance(payload, list) else [payload]
+            result_data["items"][key] = [row for row in rows if isinstance(row, dict)]
+        except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, TypeError):
+            result_data["items"][key] = []
+    result_data["available"] = any(result_data["items"].values())
+    return result_data
 
 
 def gpu_snapshot() -> Dict[str, Any]:
@@ -322,6 +352,114 @@ def run_workflow_step(action_id: str) -> Dict[str, str]:
 
 
 WORKFLOW_LOG_FILE = APP_DIR / "workflow-log.jsonl"
+
+
+def _read_scheduled_actions() -> List[Dict[str, Any]]:
+    if not SCHEDULE_FILE.is_file():
+        return []
+    try:
+        payload = json.loads(SCHEDULE_FILE.read_text(encoding="utf-8"))
+        if not isinstance(payload, list):
+            return []
+        valid = []
+        for item in payload[:200]:
+            if not isinstance(item, dict):
+                continue
+            try:
+                action_id = item.get("action_id")
+                if action_id not in ALLOWED_WORKFLOWS:
+                    continue
+                run_at = datetime.fromisoformat(str(item.get("run_at", "")))
+                valid.append({"id": str(item.get("id", ""))[:32],
+                              "name": str(item.get("name", ""))[:80],
+                              "action_id": action_id, "run_at": run_at.isoformat(),
+                              "repeat": item.get("repeat") == "daily",
+                              "enabled": item.get("enabled") is True})
+            except (ValueError, TypeError):
+                continue
+        return valid
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return []
+
+
+def list_scheduled_actions() -> List[Dict[str, Any]]:
+    return _read_scheduled_actions()
+
+
+def add_scheduled_action(name: str, action_id: str, run_at: str, repeat: str = "once") -> Dict[str, Any]:
+    if not isinstance(name, str) or not name.strip() or len(name.strip()) > 80:
+        raise ValueError("任务名称必须为 1 至 80 个字符。")
+    if action_id not in ALLOWED_WORKFLOWS:
+        raise ValueError("计划任务动作不在安全白名单中。")
+    if repeat not in ("once", "daily"):
+        raise ValueError("仅支持一次性或每日重复。")
+    try:
+        scheduled = datetime.fromisoformat(run_at)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("计划时间格式无效。") from exc
+    now = datetime.now().astimezone()
+    if scheduled.tzinfo is None:
+        scheduled = scheduled.replace(tzinfo=now.tzinfo)
+    if scheduled <= now:
+        raise ValueError("计划时间必须晚于当前时间。")
+    import secrets
+    item = {"id": secrets.token_hex(6), "name": name.strip(), "action_id": action_id,
+            "run_at": scheduled.isoformat(), "repeat": repeat, "enabled": True}
+    items = _read_scheduled_actions()
+    if len(items) >= 200:
+        raise ValueError("计划任务最多保存 200 项。")
+    items.append(item)
+    SCHEDULE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SCHEDULE_FILE.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    return item
+
+
+def remove_scheduled_action(task_id: str) -> bool:
+    items = _read_scheduled_actions()
+    updated = [item for item in items if item["id"] != task_id]
+    if len(updated) == len(items):
+        return False
+    SCHEDULE_FILE.parent.mkdir(parents=True, exist_ok=True)
+    SCHEDULE_FILE.write_text(json.dumps(updated, ensure_ascii=False, indent=2), encoding="utf-8")
+    return True
+
+
+def run_due_scheduled_actions(now: Optional[datetime] = None) -> List[Dict[str, Any]]:
+    """Run due allowlisted actions while the application is open; no OS background task is installed."""
+    current = now or datetime.now().astimezone()
+    items = _read_scheduled_actions()
+    due = []
+    changed = False
+    for item in items:
+        if not item["enabled"]:
+            continue
+        scheduled = datetime.fromisoformat(item["run_at"])
+        if scheduled.tzinfo is None:
+            scheduled = scheduled.replace(tzinfo=current.tzinfo)
+        if scheduled > current:
+            continue
+        due.append(item.copy())
+        if item["repeat"]:
+            next_time = scheduled + timedelta(days=1)
+            while next_time <= current:
+                next_time += timedelta(days=1)
+            item["run_at"] = next_time.isoformat()
+        else:
+            item["enabled"] = False
+        changed = True
+    if changed:
+        SCHEDULE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        SCHEDULE_FILE.write_text(json.dumps(items, ensure_ascii=False, indent=2), encoding="utf-8")
+    outcomes = []
+    for item in due:
+        try:
+            result = run_workflow_step(item["action_id"])
+        except Exception as exc:
+            result = {"status": "error", "detail": str(exc)}
+        record_workflow_run([item["action_id"]], [result])
+        outcomes.append({"id": item["id"], "name": item["name"], **result})
+    return outcomes
+
 
 def record_workflow_run(steps: Any, results: Any) -> Dict[str, Any]:
     validated = validate_workflow_steps(steps)
