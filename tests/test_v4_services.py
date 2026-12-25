@@ -60,6 +60,13 @@ class V4ServiceTests(unittest.TestCase):
                 self.assertEqual(services.run_due_scheduled_actions(), [])
                 run.assert_called_once()
 
+
+    def test_top_process_snapshot_is_bounded_and_read_only(self):
+        result = services.top_process_snapshot(3)
+        self.assertIn("processes", result)
+        self.assertLessEqual(len(result["processes"]), 3)
+        self.assertIn("note", result)
+
     def test_network_snapshot_serializable(self):
         data=services.network_snapshot(); json.dumps(data); self.assertIn("hostname",data)
     def test_ping_rejects_option_injection_and_invalid_host(self):
