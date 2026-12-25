@@ -25,6 +25,41 @@ class V4ServiceTests(unittest.TestCase):
         self.assertFalse(result["telemetry"])
         self.assertEqual(result["devices"][0]["name"], "Intel(R) UHD Graphics")
 
+
+    def test_hardware_inventory_contract_and_non_windows_fallback(self):
+        with patch.object(services.os, "name", "posix"):
+            result = services.hardware_inventory_snapshot()
+        self.assertFalse(result["available"])
+        self.assertIn("items", result)
+
+    def test_scheduled_action_validation_and_persistence(self):
+        from datetime import datetime, timedelta
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "scheduled-actions.json"
+            with patch.object(services, "SCHEDULE_FILE", path):
+                future = (datetime.now().astimezone() + timedelta(hours=2)).isoformat()
+                item = services.add_scheduled_action("Open task manager", "open_task_manager", future)
+                self.assertEqual(services.list_scheduled_actions()[0]["id"], item["id"])
+                self.assertTrue(services.remove_scheduled_action(item["id"]))
+                with self.assertRaises(ValueError):
+                    services.add_scheduled_action("Bad", "cmd.exe", future)
+
+    def test_due_one_time_schedule_runs_allowlisted_action_once(self):
+        from datetime import datetime, timedelta
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "scheduled-actions.json"
+            log = Path(folder) / "history.jsonl"
+            past = (datetime.now().astimezone() - timedelta(minutes=1)).isoformat()
+            with patch.object(services, "SCHEDULE_FILE", path), patch.object(
+                services, "WORKFLOW_LOG_FILE", log
+            ), patch.object(services, "run_workflow_step", return_value={"status":"started","detail":"ok"}) as run:
+                path.write_text(json.dumps([{"id":"abc123","name":"test","action_id":"open_task_manager",
+                    "run_at":past,"repeat":False,"enabled":True}]), encoding="utf-8")
+                outcomes = services.run_due_scheduled_actions()
+                self.assertEqual(len(outcomes), 1)
+                self.assertEqual(services.run_due_scheduled_actions(), [])
+                run.assert_called_once()
+
     def test_network_snapshot_serializable(self):
         data=services.network_snapshot(); json.dumps(data); self.assertIn("hostname",data)
     def test_ping_rejects_option_injection_and_invalid_host(self):
