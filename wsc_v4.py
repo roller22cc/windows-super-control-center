@@ -857,15 +857,28 @@ class MainWindow(QMainWindow):
             except Exception as exc: QMessageBox.warning(self,"备份未完成",str(exc))
 
     def launch_legacy(self):
-        legacy = Path(__file__).with_name("windows_control_center.py")
-        if not legacy.exists():
-            QMessageBox.warning(self,"未找到原版程序","windows_control_center.py 不在当前程序目录。")
-            return
         import subprocess
+        # In a PyInstaller build, __file__ points into the temporary bundle.
+        # Launch the separately packaged legacy executable beside the V4 app.
+        if getattr(sys, "frozen", False):
+            legacy_exe = Path(sys.executable).resolve().parent / "legacy" / "WindowsControlCenterLegacy.exe"
+            if not legacy_exe.is_file():
+                QMessageBox.warning(
+                    self, "未找到原版程序",
+                    "未找到随 V4 一起打包的 legacy\\WindowsControlCenterLegacy.exe。请重新下载完整安装包。"
+                )
+                return
+            command = [str(legacy_exe)]
+        else:
+            legacy_script = Path(__file__).resolve().parent / "windows_control_center.py"
+            if not legacy_script.is_file():
+                QMessageBox.warning(self, "未找到原版程序", "windows_control_center.py 不在源码目录。")
+                return
+            command = [sys.executable, str(legacy_script)]
         try:
-            subprocess.Popen([sys.executable,str(legacy)],shell=False)
+            subprocess.Popen(command, cwd=str(Path(command[0]).resolve().parent), shell=False)
         except OSError as exc:
-            QMessageBox.warning(self,"启动失败",str(exc))
+            QMessageBox.warning(self, "启动失败", str(exc))
 
 def main():
     app = QApplication(sys.argv); app.setStyleSheet(STYLE)
