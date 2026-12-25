@@ -300,14 +300,82 @@ def game_session_snapshot() -> Dict[str, Any]:
     snap = hardware_snapshot()
     return {"mode":"monitor-only","cpu_percent":snap.cpu_percent,"memory_percent":snap.memory_percent,"note":"仅监控，不结束进程或更改电源计划。"}
 
+
+def _validate_plugin_manifest(payload: Any) -> Dict[str, Any]:
+    if not isinstance(payload, dict):
+        raise ValueError("插件清单必须是 JSON 对象。")
+    plugin_id = payload.get("id")
+    name = payload.get("name")
+    version = payload.get("version")
+    if not isinstance(plugin_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", plugin_id):
+        raise ValueError("插件 ID 只能包含小写字母、数字、点、下划线和连字符。")
+    if not isinstance(name, str) or not name.strip() or len(name) > 100:
+        raise ValueError("插件名称无效。")
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9A-Za-z.+_-]{1,40}", version):
+        raise ValueError("插件版本号无效。")
+    permissions = payload.get("permissions", [])
+    if not isinstance(permissions, list) or any(not isinstance(p, str) or len(p) > 80 for p in permissions):
+        raise ValueError("插件权限声明格式无效。")
+    return {"id": plugin_id, "name": name.strip(), "version": version,
+            "description": str(payload.get("description", ""))[:500],
+            "permissions": permissions[:20]}
+
+def install_plugin_manifest(source: str) -> Dict[str, str]:
+    """Install metadata only. Never imports or executes plugin code."""
+    source_path = Path(source).expanduser()
+    if not source_path.is_file() or source_path.stat().st_size > 64 * 1024:
+        raise ValueError("插件清单不存在或超过 64 KB。")
+    try:
+        payload = json.loads(source_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("插件清单不是有效 UTF-8 JSON。") from exc
+    manifest = _validate_plugin_manifest(payload)
+    plugin_dir = APP_DIR / "plugins" / manifest["id"]
+    plugin_dir.mkdir(parents=True, exist_ok=True)
+    target = plugin_dir / "plugin.json"
+    target.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+    return {"id": manifest["id"], "name": manifest["name"], "status": "仅安装清单；未加载代码"}
+
+def uninstall_plugin_manifest(plugin_id: str) -> str:
+    """Remove only the selected plugin.json and its now-empty directory."""
+    if not isinstance(plugin_id, str) or not re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,63}", plugin_id):
+        raise ValueError("插件 ID 无效。")
+    root = (APP_DIR / "plugins").resolve()
+    folder = APP_DIR / "plugins" / plugin_id
+    if folder.is_symlink():
+        raise ValueError("拒绝处理符号链接插件目录。")
+    resolved = folder.resolve()
+    if resolved.parent != root:
+        raise ValueError("插件路径超出插件目录。")
+    manifest = folder / "plugin.json"
+    if not manifest.is_file() or manifest.is_symlink():
+        raise FileNotFoundError("找不到该插件的清单文件。")
+    manifest.unlink()
+    try:
+        folder.rmdir()
+    except OSError:
+        pass
+    return plugin_id
+
 def discover_plugins(plugin_dir: Optional[Path] = None) -> List[Dict[str, str]]:
-    directory = plugin_dir or (APP_DIR / "plugins"); found = []
-    if not directory.exists(): return found
-    for manifest in sorted(directory.glob("*/plugin.json")):
+    directory = plugin_dir or (APP_DIR / "plugins")
+    found = []
+    if not directory.exists():
+        return found
+    for manifest_path in sorted(directory.glob("*/plugin.json")):
         try:
-            payload = json.loads(manifest.read_text(encoding="utf-8"))
-            if isinstance(payload, dict): found.append({"id":str(payload.get("id",manifest.parent.name)), "name":str(payload.get("name",manifest.parent.name)), "version":str(payload.get("version","0.0.0")), "status":"发现清单；未加载代码"})
-        except (OSError, ValueError): found.append({"id":manifest.parent.name,"name":manifest.parent.name,"version":"?","status":"清单无效"})
+            if manifest_path.is_symlink() or manifest_path.stat().st_size > 64 * 1024:
+                raise ValueError("清单文件无效或超过 64 KB。")
+            payload = json.loads(manifest_path.read_text(encoding="utf-8"))
+            item = _validate_plugin_manifest(payload)
+            if manifest_path.parent.name != item["id"]:
+                raise ValueError("插件目录名称与清单 ID 不匹配。")
+            found.append({"id": item["id"], "name": item["name"], "version": item["version"],
+                          "status": "发现清单；未加载代码",
+                          "permissions": ", ".join(item["permissions"]) or "未声明"})
+        except (OSError, ValueError) as exc:
+            found.append({"id": manifest_path.parent.name, "name": manifest_path.parent.name,
+                          "version": "?", "status": "清单无效：" + str(exc)})
     return found
 
 def export_system_report(destination: str) -> str:
