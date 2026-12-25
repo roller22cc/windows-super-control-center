@@ -29,7 +29,7 @@ class CommandCatalogTests(unittest.TestCase):
         instance = object.__new__(module.ControlCenter)
         with patch.object(module.messagebox, "askyesno", return_value=True), \
              patch.object(module.sys, "platform", "win32"), \
-             patch.object(module.os, "startfile") as startfile:
+             patch.object(module.os, "startfile", create=True) as startfile:
             with self.assertRaises(ValueError):
                 instance.launch("taskmgr\\n& powershell")
             startfile.assert_not_called()
