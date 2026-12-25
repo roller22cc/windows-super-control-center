@@ -522,6 +522,38 @@ def read_workflow_log(limit: int = 100) -> List[Dict[str, Any]]:
 
 
 
+
+def thermal_snapshot() -> Dict[str, Any]:
+    """Return temperatures only when the OS/hardware monitoring backend exposes sensors."""
+    if psutil is None:
+        return {"available": False, "sensors": [], "cpu_frequency_mhz": None,
+                "note": "需要 psutil；Windows 温度传感器还取决于主板及驱动是否公开。"}
+    sensors = []
+    try:
+        reader = getattr(psutil, "sensors_temperatures", None)
+        if callable(reader):
+            for sensor_group, entries in (reader(fahrenheit=False) or {}).items():
+                for entry in entries or []:
+                    current = getattr(entry, "current", None)
+                    if current is not None:
+                        sensors.append({"group": str(sensor_group)[:80],
+                                        "label": str(getattr(entry, "label", "") or sensor_group)[:100],
+                                        "temperature_c": round(float(current), 1)})
+    except (OSError, RuntimeError, NotImplementedError, AttributeError, TypeError, ValueError):
+        pass
+    frequency = None
+    try:
+        value = psutil.cpu_freq()
+        if value and value.current:
+            frequency = round(float(value.current), 0)
+    except (OSError, RuntimeError, NotImplementedError, AttributeError, TypeError, ValueError):
+        pass
+    return {"available": bool(sensors or frequency is not None), "sensors": sensors[:64],
+            "cpu_frequency_mhz": frequency,
+            "note": ("传感器数据由硬件与驱动决定；未显示温度不代表温度为零。"
+                     if not sensors else "仅显示硬件接口实际公开的温度传感器，不推测 CPU/GPU 温度。")}
+
+
 def top_process_snapshot(limit: int = 8) -> Dict[str, Any]:
     """Return a bounded, read-only process memory snapshot; never changes process state."""
     if psutil is None:
