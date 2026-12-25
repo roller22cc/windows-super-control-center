@@ -407,7 +407,7 @@ def restore_settings(archive_path: str) -> str:
             os.unlink(temporary)
     return str(SETTINGS_FILE)
 
-ALLOWED_WORKFLOWS = {"open_task_manager":["taskmgr"], "open_device_manager":["devmgmt.msc"], "open_storage_settings":["explorer.exe","ms-settings:storagesense"], "open_windows_update":["explorer.exe","ms-settings:windowsupdate"]}
+ALLOWED_WORKFLOWS = {"open_task_manager":["taskmgr"], "open_device_manager":["mmc.exe","devmgmt.msc"], "open_storage_settings":["explorer.exe","ms-settings:storagesense"], "open_windows_update":["explorer.exe","ms-settings:windowsupdate"]}
 
 def validate_workflow_steps(steps: Any) -> List[str]:
     """Validate a small workflow against the fixed built-in action allowlist."""
