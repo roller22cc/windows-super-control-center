@@ -4,7 +4,8 @@ import json, sys, time
 from pathlib import Path
 
 try:
-    from PySide6.QtCore import QTimer, Qt\n    from PySide6.QtGui import QPainter, QPen, QColor
+    from PySide6.QtCore import QTimer, Qt
+    from PySide6.QtGui import QPainter, QPen, QColor
     from PySide6.QtWidgets import (
         QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
         QMainWindow, QMessageBox, QPushButton, QStackedWidget, QVBoxLayout,
@@ -127,7 +128,8 @@ class MainWindow(QMainWindow):
         self.theme_selector.currentIndexChanged.connect(self.apply_theme)
         header.addWidget(self.theme_selector)
         content.addLayout(header)
-        self._last_network_sample = None\n        self._network_history = []
+        self._last_network_sample = None
+        self._network_history = []
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
         outer.addLayout(content,1)
         self._build_pages()
@@ -260,7 +262,13 @@ class MainWindow(QMainWindow):
         grid = QGridLayout()
         for i,(key,title) in enumerate([("cpu","CPU 使用率"),("memory","内存使用率"),("gpu","GPU 状态")]):
             card = Card(title); self.game_cards[key] = card; grid.addWidget(card,0,i)
-        layout.addLayout(grid); layout.addStretch()
+        layout.addLayout(grid)
+        self.game_process_table = QTableWidget(0, 3)
+        self.game_process_table.setHorizontalHeaderLabels(["进程", "PID", "内存 MB"])
+        self.game_process_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
+        layout.addWidget(QLabel("内存占用较高的进程（只读）"))
+        layout.addWidget(self.game_process_table, 1)
+        layout.addStretch()
 
         # 8 — Backup
         page, layout = self._new_page("仅备份本应用设置。恢复前校验备份结构和 JSON 内容。")
@@ -556,6 +564,16 @@ class MainWindow(QMainWindow):
             ("实时遥测" if gpu.get("telemetry") else "仅适配器信息")
             + " · " + str(gpu.get("provider", gpu.get("note", "")))
         )
+        processes = services.top_process_snapshot(10)
+        rows = processes.get("processes", [])
+        self.game_process_table.setRowCount(len(rows))
+        for row, item in enumerate(rows):
+            self.game_process_table.setItem(row, 0, QTableWidgetItem(item["name"]))
+            self.game_process_table.setItem(row, 1, QTableWidgetItem(str(item["pid"])))
+            self.game_process_table.setItem(row, 2, QTableWidgetItem(f"{item['memory_mb']:.1f}"))
+        if not processes.get("available"):
+            self.game_process_table.setRowCount(1)
+            self.game_process_table.setItem(0, 0, QTableWidgetItem(processes.get("note", "不可用")))
 
     def refresh_plugins(self):
         plugins = services.discover_plugins()
