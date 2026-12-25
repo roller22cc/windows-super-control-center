@@ -1,6 +1,6 @@
 """Windows Super Control Center V4 — Fluent-inspired functional desktop UI."""
 from __future__ import annotations
-import json, sys
+import json, sys, time
 from pathlib import Path
 
 try:
@@ -65,7 +65,10 @@ class MainWindow(QMainWindow):
         content = QVBoxLayout()
         self.title = QLabel("系统概览"); self.title.setObjectName("PageTitle")
         self.subtitle = QLabel("设备状态、快捷操作与诊断概览"); self.subtitle.setObjectName("Muted")
-        content.addWidget(self.title); content.addWidget(self.subtitle)
+        header = QHBoxLayout()
+        header.addWidget(self.title, 1); header.addWidget(self.subtitle)
+        content.addLayout(header)
+        self._last_network_sample = None
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
         outer.addLayout(content,1)
         self._build_pages()
@@ -119,7 +122,9 @@ class MainWindow(QMainWindow):
         maintenance_row.addWidget(scan_btn); maintenance_row.addWidget(report_btn); layout.addLayout(maintenance_row)
 
         # 4 — Network
-        page, layout = self._new_page("查看网卡地址、累计流量并对指定主机执行 Ping。")
+        page, layout = self._new_page("查看网卡地址、实时吞吐速率、累计流量并对指定主机执行 Ping。")
+        self.network_rate_label = QLabel("实时速率：等待采样…"); self.network_rate_label.setObjectName("Muted")
+        layout.addWidget(self.network_rate_label)
         self.network_table = QTableWidget(0,2); self.network_table.setHorizontalHeaderLabels(["网络适配器","IP 地址"])
         self.network_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         layout.addWidget(self.network_table,1)
@@ -165,7 +170,7 @@ class MainWindow(QMainWindow):
         page, layout = self._new_page("游戏模式当前为监控模式，不会结束后台进程或更改电源计划。")
         self.game_cards = {}
         grid = QGridLayout()
-        for i,(key,title) in enumerate([("cpu","CPU 使用率"),("memory","内存使用率")]):
+        for i,(key,title) in enumerate([("cpu","CPU 使用率"),("memory","内存使用率"),("gpu","GPU 状态")]):
             card = Card(title); self.game_cards[key] = card; grid.addWidget(card,0,i)
         layout.addLayout(grid); layout.addStretch()
 
@@ -216,11 +221,30 @@ class MainWindow(QMainWindow):
                 "memory":(memory,mem_detail), "disk":(disk,disk_detail)}
         for key,(value,detail) in vals.items():
             card = self.dashboard_cards[key]; card.value.setText(value); card.detail.setText(detail)
-        net = services.network_snapshot().get("traffic") or {}
+        network_data = services.network_snapshot()
+        net = network_data.get("traffic") or {}
         sent = net.get("sent_bytes"); received = net.get("received_bytes")
+        now = time.monotonic()
+        send_rate = receive_rate = None
+        if sent is not None and received is not None and self._last_network_sample is not None:
+            old_time, old_sent, old_received = self._last_network_sample
+            elapsed = max(now - old_time, 0.001)
+            send_rate = max(0, sent - old_sent) / elapsed
+            receive_rate = max(0, received - old_received) / elapsed
+        if sent is not None and received is not None:
+            self._last_network_sample = (now, sent, received)
         self.dashboard_cards["network"].value.setText("已连接" if net else "数据不可用")
-        self.dashboard_cards["network"].detail.setText(
-            f"累计发送 {sent:,} B · 接收 {received:,} B" if sent is not None and received is not None else "网络计数暂不可用")
+        if send_rate is not None and receive_rate is not None:
+            self.dashboard_cards["network"].detail.setText(
+                f"↑ {send_rate/1024:.1f} KB/s · ↓ {receive_rate/1024:.1f} KB/s")
+            if hasattr(self, "network_rate_label"):
+                self.network_rate_label.setText(
+                    f"实时速率：上传 {send_rate/1024:.1f} KB/s  ·  下载 {receive_rate/1024:.1f} KB/s  ·  "
+                    f"累计发送 {sent:,} B / 接收 {received:,} B")
+        else:
+            self.dashboard_cards["network"].detail.setText("正在采集网络速率…")
+            if hasattr(self, "network_rate_label"):
+                self.network_rate_label.setText("实时速率：正在采集首个采样间隔…")
         self.dashboard_info.setText(f"{snap.platform}\n设备：{snap.hostname}\n{snap.note}")
         for key,(value,detail) in vals.items():
             if key in self.hardware_labels:
@@ -233,6 +257,10 @@ class MainWindow(QMainWindow):
         if hasattr(self, "game_cards"):
             self.game_cards["cpu"].value.setText(cpu)
             self.game_cards["memory"].value.setText(memory)
+            gpu_data = services.gpu_snapshot()
+            self.game_cards["gpu"].value.setText("可用" if gpu_data.get("available") else "不可用")
+            self.game_cards["gpu"].detail.setText(
+                json.dumps(gpu_data.get("devices", gpu_data.get("note")), ensure_ascii=False))
 
 
     def refresh_hardware_details(self):
@@ -364,6 +392,10 @@ class MainWindow(QMainWindow):
             f"{data['cpu_percent']:.0f}%" if data.get("cpu_percent") is not None else "不可用")
         self.game_cards["memory"].value.setText(
             f"{data['memory_percent']:.0f}%" if data.get("memory_percent") is not None else "不可用")
+        gpu = services.gpu_snapshot()
+        self.game_cards["gpu"].value.setText("可用" if gpu.get("available") else "不可用")
+        self.game_cards["gpu"].detail.setText(
+            json.dumps(gpu.get("devices", gpu.get("note")), ensure_ascii=False))
 
     def refresh_plugins(self):
         plugins = services.discover_plugins()
