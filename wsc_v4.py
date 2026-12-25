@@ -9,7 +9,7 @@ try:
         QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
         QMainWindow, QMessageBox, QPushButton, QStackedWidget, QVBoxLayout,
         QWidget, QFileDialog, QLineEdit, QTextEdit, QTableWidget,
-        QTableWidgetItem, QHeaderView, QComboBox, QDateTimeEdit, QCheckBox
+        QTableWidgetItem, QHeaderView, QComboBox, QDateTimeEdit, QCheckBox, QListWidgetItem
     )
 except ImportError as exc:
     raise SystemExit("V4 Fluent UI 需要 PySide6：python -m pip install -r requirements-ui.txt") from exc
