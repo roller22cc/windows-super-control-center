@@ -27,10 +27,9 @@ jobs:
     timeout-minutes: 15
     strategy:
       fail-fast: false
-      # Release gate: one representative Windows runner to keep the critical
-      # PR check moving. Broader OS/Python coverage is deferred to scheduled/manual QA.
+      # Exercise both supported hosted Windows generations on the release path.
       matrix:
-        os: [windows-2022]
+        os: [windows-2022, windows-2025]
         python-version: ['3.12']
     runs-on: ${{ matrix.os }}
     steps:
