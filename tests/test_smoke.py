@@ -26,13 +26,16 @@ class CommandCatalogTests(unittest.TestCase):
     def test_launch_rejects_control_characters(self):
         from unittest.mock import patch
         import windows_control_center as module
+        from unittest.mock import Mock
         instance = object.__new__(module.ControlCenter)
+        instance.status = Mock()
         with patch.object(module.messagebox, "askyesno", return_value=True), \
+             patch.object(module.messagebox, "showerror") as showerror, \
              patch.object(module.sys, "platform", "win32"), \
              patch.object(module.os, "startfile", create=True) as startfile:
-            with self.assertRaises(ValueError):
-                instance.launch("taskmgr\\n& powershell")
+            instance.launch("taskmgr\\n& powershell")
             startfile.assert_not_called()
+            showerror.assert_called_once()
 
     def test_launch_never_invokes_cmd_interpreter(self):
         from unittest.mock import patch
