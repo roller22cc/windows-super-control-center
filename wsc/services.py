@@ -521,6 +521,29 @@ def read_workflow_log(limit: int = 100) -> List[Dict[str, Any]]:
     return records
 
 
+
+def top_process_snapshot(limit: int = 8) -> Dict[str, Any]:
+    """Return a bounded, read-only process memory snapshot; never changes process state."""
+    if psutil is None:
+        return {"available": False, "processes": [], "note": "安装 psutil 以启用进程监控。"}
+    try:
+        rows = []
+        for proc in psutil.process_iter(["pid", "name", "memory_info"]):
+            try:
+                info = proc.info
+                memory = info.get("memory_info")
+                rows.append({"pid": int(info.get("pid") or 0),
+                             "name": str(info.get("name") or "未知")[:100],
+                             "memory_mb": round(memory.rss / 1024**2, 1) if memory else 0.0})
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, AttributeError):
+                continue
+        rows.sort(key=lambda item: item["memory_mb"], reverse=True)
+        return {"available": True, "processes": rows[:max(1, min(int(limit), 20))],
+                "note": "按当前内存占用排序；只读监控，不结束进程。"}
+    except Exception as exc:
+        return {"available": False, "processes": [], "note": "进程清单读取失败：" + str(exc)}
+
+
 def game_session_snapshot() -> Dict[str, Any]:
     snap = hardware_snapshot()
     return {"mode":"monitor-only","cpu_percent":snap.cpu_percent,"memory_percent":snap.memory_percent,"note":"仅监控，不结束进程或更改电源计划。"}
