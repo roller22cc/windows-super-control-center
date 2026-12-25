@@ -1,6 +1,6 @@
 # V4.0 implementation status
 
-V4 is developed on `feature/v4-professional-foundation`. The original Tkinter app
+V4 is developed on `feature/v4-professional`. The original Tkinter app
 remains intact as `windows_control_center.py`.
 
 ## Foundation in this branch
