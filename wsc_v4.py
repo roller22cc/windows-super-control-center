@@ -31,6 +31,22 @@ QLabel#Muted{color:#667085}
 QLineEdit,QTextEdit,QTableWidget{background:#fff;border:1px solid #d5deea;border-radius:8px;padding:7px}
 """
 
+
+DARK_STYLE = """
+QMainWindow,QWidget{background:#20242b;color:#e6eaf0;font-family:'Segoe UI','Microsoft YaHei UI';font-size:10pt}
+QFrame#Sidebar{background:#262c35;border:1px solid #343d49;border-radius:14px}
+QPushButton{background:#2b323d;color:#e6eaf0;border:1px solid #414c5b;border-radius:8px;padding:9px 13px;text-align:left}
+QPushButton:hover{background:#35465e;border-color:#6597d5}
+QListWidget{background:transparent;border:0;outline:0}
+QListWidget::item{padding:11px;border-radius:7px}
+QListWidget::item:selected{background:#304b6d;color:#ffffff;font-weight:600}
+QFrame#Card{background:#282f39;border:1px solid #3a4553;border-radius:12px}
+QLabel#PageTitle{font-size:22pt;font-weight:650;color:#f3f6fa}
+QLabel#Metric{font-size:21pt;font-weight:650;color:#8abaff}
+QLabel#Muted{color:#a6b0be}
+QLineEdit,QTextEdit,QTableWidget,QComboBox{background:#252c35;color:#e6eaf0;border:1px solid #414c5b;border-radius:8px;padding:7px}
+"""
+
 class Card(QFrame):
     def __init__(self, title: str, value: str = "读取中", detail: str = ""):
         super().__init__()
@@ -67,6 +83,11 @@ class MainWindow(QMainWindow):
         self.subtitle = QLabel("设备状态、快捷操作与诊断概览"); self.subtitle.setObjectName("Muted")
         header = QHBoxLayout()
         header.addWidget(self.title, 1); header.addWidget(self.subtitle)
+        self.theme_selector = QComboBox()
+        self.theme_selector.addItem("浅色主题", "light")
+        self.theme_selector.addItem("深色主题", "dark")
+        self.theme_selector.currentIndexChanged.connect(self.apply_theme)
+        header.addWidget(self.theme_selector)
         content.addLayout(header)
         self._last_network_sample = None
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
@@ -75,6 +96,12 @@ class MainWindow(QMainWindow):
         self.nav.currentRowChanged.connect(self.change_page)
         self.timer = QTimer(self); self.timer.timeout.connect(self.refresh_live_data); self.timer.start(2500)
         self.refresh_live_data()
+
+    def apply_theme(self, index: int = 0):
+        theme = self.theme_selector.currentData() if hasattr(self, "theme_selector") else "light"
+        app = QApplication.instance()
+        if app:
+            app.setStyleSheet(DARK_STYLE if theme == "dark" else STYLE)
 
     def _new_page(self, description: str = ""):
         page = QWidget(); layout = QVBoxLayout(page); layout.setSpacing(12)
