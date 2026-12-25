@@ -110,7 +110,7 @@ def _normalize_gpu_metrics(name: str, raw: Dict[str, Any], provider: str) -> Dic
         return None
     return {
         "name": str(name or "Unknown GPU")[:160],
-        "utilization_percent": pick("utilization", "gpu_util", "gpu_usage", "gfx_activity", "gpu_busy"),
+        "utilization_percent": pick("utilization", "gpu_util", "gpu_usage", "gfx_activity", "average_gfx_activity", "gpu_busy"),
         "memory_used_mb": pick("memory_used", "vram_used", "used_vram", "memory_used_mb"),
         "memory_total_mb": pick("memory_total", "vram_total", "total_vram", "memory_total_mb"),
         "temperature_c": pick("temperature", "temp", "edge_temperature", "gpu_temperature"),
