@@ -407,7 +407,7 @@ def restore_settings(archive_path: str) -> str:
             os.unlink(temporary)
     return str(SETTINGS_FILE)
 
-ALLOWED_WORKFLOWS = {"open_task_manager":["taskmgr"], "open_device_manager":["devmgmt.msc"], "open_storage_settings":["explorer.exe","ms-settings:storagesense"], "open_windows_update":["explorer.exe","ms-settings:windowsupdate"]}
+ALLOWED_WORKFLOWS = {"open_task_manager":["taskmgr"], "open_device_manager":["mmc.exe", "devmgmt.msc"], "open_storage_settings":["explorer.exe","ms-settings:storagesense"], "open_windows_update":["explorer.exe","ms-settings:windowsupdate"]}
 
 def validate_workflow_steps(steps: Any) -> List[str]:
     """Validate a small workflow against the fixed built-in action allowlist."""
@@ -443,10 +443,17 @@ def load_workflow(source: str) -> List[str]:
     return validate_workflow_steps(payload.get("steps"))
 
 def run_workflow_step(action_id: str) -> Dict[str, str]:
-    if action_id not in ALLOWED_WORKFLOWS: raise ValueError("工作流动作不在安全白名单中。")
-    if os.name != "nt": return {"status":"unsupported","detail":"仅支持 Windows。"}
-    subprocess.Popen(ALLOWED_WORKFLOWS[action_id], shell=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    return {"status":"started","detail":action_id}
+    """Launch one fixed, allowlisted Windows action without a command shell."""
+    if action_id not in ALLOWED_WORKFLOWS:
+        raise ValueError("工作流动作不在安全白名单中。")
+    if os.name != "nt":
+        return {"status": "unsupported", "detail": "仅支持 Windows。"}
+    try:
+        # MMC snap-ins are .msc documents, not PE executables. Launch them via mmc.exe.
+        subprocess.Popen(ALLOWED_WORKFLOWS[action_id], shell=False)
+        return {"status": "started", "detail": action_id}
+    except OSError as exc:
+        return {"status": "error", "detail": f"无法启动系统工具：{exc}"}
 
 
 WORKFLOW_LOG_FILE = APP_DIR / "workflow-log.jsonl"
@@ -943,14 +950,19 @@ def export_performance_report(destination: str, cpu_memory_samples: Any = None,
             except (TypeError, ValueError, OverflowError):
                 continue
         return cleaned
+    game_snapshot = game_process_snapshot()
     report = {
         "schema_version": 1,
         "generated_at": datetime.now().astimezone().isoformat(),
-        "hardware": asdict(hardware_snapshot()),
+        "hardware": _privacy_safe_hardware(hardware_snapshot()),
         "gpu": gpu_snapshot(),
         "thermal": thermal_snapshot(),
-        "game_detection": game_process_snapshot(),
-        "game_sessions": game_sessions if isinstance(game_sessions, dict) else {"active": [], "completed": []},
+        "game_detection": {
+            "available": bool(game_snapshot.get("available")),
+            "running_game_count": len(game_snapshot.get("running_games", [])),
+            "privacy_note": "未导出进程名称、PID 或命令行。",
+        },
+        "game_sessions": _privacy_safe_game_sessions(game_sessions),
         "cpu_memory_samples": clean_samples(cpu_memory_samples),
         "network_samples_kb_s": clean_samples(network_samples),
         "privacy": "仅包含系统资源与已识别游戏进程摘要；不包含命令行、用户名或文件内容。"
@@ -1074,7 +1086,55 @@ def discover_plugins(plugin_dir: Optional[Path] = None) -> List[Dict[str, str]]:
                           "version": "?", "status": "清单无效：" + str(exc)})
     return found
 
+def _privacy_safe_hardware(snapshot: HardwareSnapshot) -> Dict[str, Any]:
+    """Return hardware metrics without host identifiers or machine-specific paths."""
+    data = asdict(snapshot)
+    data["hostname"] = "[已隐藏]"
+    return data
+
+
+def _privacy_safe_network(snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep aggregate traffic only; do not export local IPs, adapter names or hostname."""
+    traffic = snapshot.get("traffic")
+    safe_traffic = None
+    if isinstance(traffic, dict):
+        safe_traffic = {"sent_bytes": traffic.get("sent_bytes"),
+                        "received_bytes": traffic.get("received_bytes")}
+    return {"addresses": [], "traffic": safe_traffic,
+            "privacy_note": "已省略主机名、网卡名称和本机 IP 地址。"}
+
+
+def _privacy_safe_game_sessions(value: Any) -> Dict[str, Any]:
+    """Export aggregate session metrics without process IDs or game titles."""
+    value = value if isinstance(value, dict) else {}
+    safe = {}
+    fields = ("started_at", "ended_at", "duration_seconds", "samples",
+              "average_cpu_percent", "average_memory_percent",
+              "average_game_cpu_percent", "average_game_memory_percent")
+    for key in ("active", "completed"):
+        rows = value.get(key, [])
+        safe[key] = [
+            {field: row[field] for field in fields
+             if field in row and isinstance(row[field], (str, int, float, type(None)))}
+            for row in rows[-100:] if isinstance(row, dict)
+        ] if isinstance(rows, list) else []
+    return safe
+
+
 def export_system_report(destination: str) -> str:
-    report = {"hardware":asdict(hardware_snapshot()),"network":network_snapshot(),"maintenance":maintenance_recommendations(),"security":security_snapshot(), "gpu":gpu_snapshot(),"disk_health":disk_health_snapshot(),"generated_at":time.strftime("%Y-%m-%dT%H:%M:%S")}
-    target = Path(destination).expanduser(); target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8"); return str(target)
+    """Export a privacy-minimized system report; local identifiers are excluded by default."""
+    report = {
+        "schema_version": 1,
+        "hardware": _privacy_safe_hardware(hardware_snapshot()),
+        "network": _privacy_safe_network(network_snapshot()),
+        "maintenance": maintenance_recommendations(),
+        "security": security_snapshot(),
+        "gpu": gpu_snapshot(),
+        "disk_health": disk_health_snapshot(),
+        "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "privacy": "默认省略主机名、本机 IP、网卡名称、用户目录和进程命令行。",
+    }
+    target = Path(destination).expanduser()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return str(target)
