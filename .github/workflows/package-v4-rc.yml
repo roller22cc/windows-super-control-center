@@ -1,6 +1,17 @@
 name: V4 release-candidate package
 
 on:
+  push:
+    branches: [feature/v4-professional]
+    paths:
+      - 'wsc/**'
+      - 'wsc_v4.py'
+      - 'windows_control_center.py'
+      - 'requirements*.txt'
+      - 'README.md'
+      - 'CHANGELOG.md'
+      - 'LICENSE'
+      - '.github/workflows/package-v4-rc.yml'
   workflow_dispatch:
 
 permissions:
@@ -26,6 +37,7 @@ jobs:
         shell: pwsh
         run: |
           python -m compileall -q windows_control_center.py wsc wsc_v4.py tests
+          if ($LASTEXITCODE -ne 0) { throw 'Python compilation failed; packaging stopped.' }
           python -m unittest discover -s tests -v
           if ($LASTEXITCODE -ne 0) { throw 'V4 test suite failed; packaging stopped.' }
       - name: Build V4 desktop application
