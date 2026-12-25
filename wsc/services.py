@@ -917,7 +917,7 @@ def game_process_snapshot() -> Dict[str, Any]:
 
 
 def export_performance_report(destination: str, cpu_memory_samples: Any = None,
-                              network_samples: Any = None) -> str:
+                              network_samples: Any = None, game_sessions: Any = None) -> str:
     """Export a bounded JSON snapshot; process command lines and personal file paths are excluded."""
     def clean_samples(value: Any) -> List[Dict[str, float]]:
         if not isinstance(value, list):
@@ -941,6 +941,7 @@ def export_performance_report(destination: str, cpu_memory_samples: Any = None,
         "gpu": gpu_snapshot(),
         "thermal": thermal_snapshot(),
         "game_detection": game_process_snapshot(),
+        "game_sessions": game_sessions if isinstance(game_sessions, dict) else {"active": [], "completed": []},
         "cpu_memory_samples": clean_samples(cpu_memory_samples),
         "network_samples_kb_s": clean_samples(network_samples),
         "privacy": "仅包含系统资源与已识别游戏进程摘要；不包含命令行、用户名或文件内容。"
