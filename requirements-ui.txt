@@ -1,2 +1,2 @@
-# Optional V2 Fluent-inspired desktop interface (Python 3.10+)
+# Optional V4 Fluent-inspired desktop interface (Python 3.10+)
 PySide6>=6.8,<7
