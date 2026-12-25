@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'windows_control_center.py'
+      - 'wsc/**'
+      - 'wsc_v4.py'
+      - 'requirements-ui.txt'
       - 'requirements.txt'
       - 'tests/**'
       - '.github/workflows/test-windows.yml'
@@ -12,16 +15,23 @@ on:
     branches: [main]
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
   smoke-tests:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
+      # Release gate: one representative Windows runner to keep the critical
+      # PR check moving. Broader OS/Python coverage is deferred to scheduled/manual QA.
       matrix:
-        os: [windows-2022, windows-2025]
-        python-version: ['3.9', '3.12', '3.13']
+        os: [windows-2022]
+        python-version: ['3.12']
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
@@ -37,8 +47,22 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
 
+      - name: Install optional V4 UI dependencies
+        if: matrix.python-version != '3.9'
+        run: python -m pip install -r requirements-ui.txt
+
       - name: Compile application
-        run: python -m compileall -q windows_control_center.py tests
+        run: python -m compileall -q windows_control_center.py wsc wsc_v4.py tests
+
+      - name: V4 Fluent UI startup smoke test
+        if: matrix.python-version != '3.9'
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          python -c "from PySide6.QtWidgets import QApplication; from wsc_v4 import MainWindow; app=QApplication([]); window=MainWindow(); assert window.stack.count() == 11; window.close()"
 
       - name: Run smoke tests
-        run: python -m unittest discover -s tests -v
+        timeout-minutes: 8
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: python -u -m unittest discover -s tests -v

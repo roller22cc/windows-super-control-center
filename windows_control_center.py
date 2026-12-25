@@ -202,15 +202,34 @@ class ControlCenter:
             self.root.clipboard_clear(); self.root.clipboard_append(r[2]); messagebox.showinfo('已复制终端命令',f'命令已复制：\n{r[2]}\n\n为避免误操作，本软件不会自动执行终端命令。'); return
         self.launch(r[2])
     def launch(self,cmd):
-        if not messagebox.askyesno('确认打开',f'将通过 Windows 打开以下入口：\n\n{cmd}\n\n继续吗？'): return
         try:
-            if sys.platform!='win32': messagebox.showwarning('平台限制','此操作仅支持 Windows 10/11'); return
-            if cmd.startswith('ms-settings:'): os.startfile(cmd)
-            elif cmd.startswith('shell:') or cmd.startswith('%'):
-                subprocess.Popen(['explorer.exe',cmd])
-            else: subprocess.Popen(['cmd.exe','/c','start','',cmd],shell=False)
-            self.status.set('已发送打开请求：'+cmd)
-        except Exception as ex: messagebox.showerror('打开失败',str(ex))
+            # Validate before showing any confirmation UI. Only dispatch known,
+            # catalogued launch targets; never pass arbitrary custom text to
+            # ShellExecute/os.startfile where file associations may invoke handlers.
+            if not isinstance(cmd, str) or not cmd.strip() or len(cmd) > 2048:
+                raise ValueError('打开目标无效。')
+            if any(ord(char) < 32 or ord(char) == 127 for char in cmd):
+                raise ValueError('打开目标包含非法控制字符。')
+            target = cmd.strip()
+            allowed = {entry[2] for entry in COMMANDS if entry[4] == '运行'}
+            if target not in allowed:
+                raise ValueError('打开目标不在内置安全白名单中。')
+            if not messagebox.askyesno('确认打开',f'将通过 Windows 打开以下入口：\n\n{target}\n\n继续吗？'):
+                return
+            if sys.platform != 'win32':
+                messagebox.showwarning('平台限制','此操作仅支持 Windows 10/11')
+                return
+            if target.startswith('ms-settings:'):
+                os.startfile(target)
+            elif target.startswith('shell:') or target.startswith('%'):
+                subprocess.Popen(['explorer.exe', target], shell=False)
+            elif target.lower() in {'control', 'taskmgr', 'cleanmgr', 'resmon', 'winver'} or target.lower().endswith(('.msc', '.cpl')):
+                subprocess.Popen([target], shell=False)
+            else:
+                subprocess.Popen([target], shell=False)
+            self.status.set('已发送打开请求：'+target)
+        except Exception as ex:
+            messagebox.showerror('打开失败',str(ex))
     def favorite_selected(self):
         r=self.selected()
         if not r: return

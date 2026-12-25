@@ -1,0 +1,69 @@
+name: V4 release-candidate package
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  package-v4:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+        with:
+          ref: feature/v4-professional
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-ui.txt pyinstaller pip-audit
+          python -m pip_audit -r requirements.txt -r requirements-ui.txt
+      - name: Compile and run tests
+        shell: pwsh
+        run: |
+          python -m compileall -q windows_control_center.py wsc wsc_v4.py tests
+          if ($LASTEXITCODE -ne 0) { throw 'Python compilation failed; packaging stopped.' }
+          python -m unittest discover -s tests -v
+          if ($LASTEXITCODE -ne 0) { throw 'V4 test suite failed; packaging stopped.' }
+      - name: Build V4 desktop application
+        run: python -m PyInstaller --noconfirm --clean --windowed --name WindowsSuperControlCenterV4 --collect-all PySide6 wsc_v4.py
+      - name: Build bundled legacy V3 command center
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name WindowsControlCenterLegacy --distpath dist/legacy --workpath build/legacy windows_control_center.py
+      - name: Include legacy executable and release documentation
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/WindowsSuperControlCenterV4/legacy | Out-Null
+          Copy-Item dist/legacy/WindowsControlCenterLegacy.exe dist/WindowsSuperControlCenterV4/legacy/WindowsControlCenterLegacy.exe
+      - name: Include release notes and license
+        shell: pwsh
+        run: |
+          Copy-Item README.md dist/WindowsSuperControlCenterV4/README.md
+          Copy-Item CHANGELOG.md dist/WindowsSuperControlCenterV4/CHANGELOG.md
+          Copy-Item RELEASE_NOTES_V4.0.0.md dist/WindowsSuperControlCenterV4/RELEASE_NOTES_V4.0.0.md
+          Copy-Item RELEASE_CHECKLIST_V4.0.0.md dist/WindowsSuperControlCenterV4/RELEASE_CHECKLIST_V4.0.0.md
+          Copy-Item CODE_SIGNING_POLICY.md dist/WindowsSuperControlCenterV4/CODE_SIGNING_POLICY.md
+          Copy-Item LICENSE dist/WindowsSuperControlCenterV4/LICENSE
+      - name: Create ZIP and SHA-256 manifest
+        shell: pwsh
+        run: |
+          Compress-Archive -Path dist/WindowsSuperControlCenterV4 -DestinationPath dist/WindowsSuperControlCenterV4-Windows-x64.zip -Force
+          $hash = (Get-FileHash dist/WindowsSuperControlCenterV4-Windows-x64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  WindowsSuperControlCenterV4-Windows-x64.zip" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+      - name: Upload release-candidate artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: WindowsSuperControlCenterV4-release-candidate
+          path: |
+            dist/WindowsSuperControlCenterV4-Windows-x64.zip
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+          retention-days: 30
