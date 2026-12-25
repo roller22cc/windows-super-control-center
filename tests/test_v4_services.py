@@ -75,6 +75,28 @@ class V4ServiceTests(unittest.TestCase):
         self.assertLessEqual(len(result["processes"]), 3)
         self.assertIn("note", result)
 
+
+    def test_game_process_snapshot_contract(self):
+        with patch.object(services, "psutil", None):
+            result = services.game_process_snapshot()
+        self.assertFalse(result["available"])
+        self.assertEqual(result["running_games"], [])
+
+    def test_performance_report_exports_bounded_samples(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "performance.json"
+            with patch.object(services, "hardware_snapshot") as hardware, \\
+                 patch.object(services, "gpu_snapshot", return_value={"available": False}), \\
+                 patch.object(services, "thermal_snapshot", return_value={"available": False}), \\
+                 patch.object(services, "game_process_snapshot", return_value={"available": True, "running_games": []}):
+                hardware.return_value = type("Snapshot", (), {"platform":"Windows", "hostname":"test"})()
+                saved = services.export_performance_report(str(target), [[10, 20], ["bad", 2], [30, 40]], [[1, 2]])
+            payload = json.loads(Path(saved).read_text(encoding="utf-8"))
+            self.assertEqual(payload["schema_version"], 1)
+            self.assertEqual(len(payload["cpu_memory_samples"]), 2)
+            self.assertEqual(payload["network_samples_kb_s"][0]["first"], 1.0)
+            self.assertIn("privacy", payload)
+
     def test_network_snapshot_serializable(self):
         data=services.network_snapshot(); json.dumps(data); self.assertIn("hostname",data)
     def test_ping_rejects_option_injection_and_invalid_host(self):
