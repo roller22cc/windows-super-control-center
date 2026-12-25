@@ -10,7 +10,8 @@ try:
 except Exception:
     psutil = None
 APP_DIR = Path(os.getenv("APPDATA") or Path.home()) / "WindowsControlCenter"
-SETTINGS_FILE = APP_DIR / "settings.json"\nSCHEDULE_FILE = APP_DIR / "scheduled-actions.json"
+SETTINGS_FILE = APP_DIR / "settings.json"
+SCHEDULE_FILE = APP_DIR / "scheduled-actions.json"
 
 @dataclass
 class HardwareSnapshot:
