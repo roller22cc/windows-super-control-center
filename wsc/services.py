@@ -36,6 +36,50 @@ def hardware_snapshot() -> HardwareSnapshot:
     except Exception as exc:
         return HardwareSnapshot(platform.platform(), platform.node(), None, None, None, None, None, None, None, None, "硬件信息读取失败：" + str(exc))
 
+
+def gpu_snapshot() -> Dict[str, Any]:
+    """Read NVIDIA GPU telemetry when the vendor CLI is installed."""
+    if os.name != "nt":
+        return {"available": False, "note": "GPU 遥测当前仅在 Windows 中启用。"}
+    try:
+        result = subprocess.run(
+            ["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
+             "--format=csv,noheader,nounits"],
+            capture_output=True, text=True, timeout=5, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if result.returncode == 0 and result.stdout.strip():
+            rows = []
+            for line in result.stdout.splitlines():
+                parts = [part.strip() for part in line.split(",")]
+                if len(parts) == 5:
+                    rows.append({"name": parts[0], "utilization_percent": parts[1],
+                                 "memory_used_mb": parts[2], "memory_total_mb": parts[3],
+                                 "temperature_c": parts[4]})
+            if rows:
+                return {"available": True, "provider": "NVIDIA", "devices": rows}
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return {"available": False,
+            "note": "未检测到可用的 NVIDIA nvidia-smi。AMD/Intel GPU 遥测需后续适配厂商接口。"}
+
+def disk_health_snapshot() -> Dict[str, Any]:
+    """Query Windows physical-disk health metadata; never changes disk state."""
+    if os.name != "nt":
+        return {"available": False, "note": "磁盘健康查询仅在 Windows 中启用。"}
+    command = ("Get-PhysicalDisk | Select-Object FriendlyName,MediaType,HealthStatus,"
+               "OperationalStatus,Size | ConvertTo-Json -Compress")
+    try:
+        result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True, text=True, timeout=12, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if result.returncode != 0 or not result.stdout.strip():
+            return {"available": False, "note": (result.stderr or "系统未返回物理磁盘健康信息。").strip()}
+        payload = json.loads(result.stdout)
+        devices = payload if isinstance(payload, list) else [payload]
+        return {"available": True, "devices": devices}
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+        return {"available": False, "note": "无法读取磁盘健康信息：" + str(exc)}
+
 def network_snapshot() -> Dict[str, Any]:
     data = {"hostname": socket.gethostname(), "addresses": [], "traffic": None}
     if psutil is not None:
@@ -150,6 +194,6 @@ def discover_plugins(plugin_dir: Optional[Path] = None) -> List[Dict[str, str]]:
     return found
 
 def export_system_report(destination: str) -> str:
-    report = {"hardware":asdict(hardware_snapshot()),"network":network_snapshot(),"maintenance":maintenance_recommendations(),"security":security_snapshot(),"generated_at":time.strftime("%Y-%m-%dT%H:%M:%S")}
+    report = {"hardware":asdict(hardware_snapshot()),"network":network_snapshot(),"maintenance":maintenance_recommendations(),"security":security_snapshot(), "gpu":gpu_snapshot(),"disk_health":disk_health_snapshot(),"generated_at":time.strftime("%Y-%m-%dT%H:%M:%S")}
     target = Path(destination).expanduser(); target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8"); return str(target)
