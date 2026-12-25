@@ -351,11 +351,44 @@ class MainWindow(QMainWindow):
 
     def refresh_plugins(self):
         plugins = services.discover_plugins()
-        if not plugins:
-            self.plugin_text.setPlainText("未发现插件清单。")
-        else:
-            self.plugin_text.setPlainText("\n".join(
-                f"{p['name']}  {p['version']}  —  {p['status']}" for p in plugins))
+        self.plugin_list.clear()
+        for plugin in plugins:
+            row = __import__("PySide6.QtWidgets", fromlist=["QListWidgetItem"]).QListWidgetItem(
+                f"{plugin['name']}  ·  {plugin['version']}  ·  {plugin['status']}")
+            row.setData(Qt.ItemDataRole.UserRole, plugin["id"])
+            self.plugin_list.addItem(row)
+        self.plugin_text.setPlainText(
+            "未发现插件清单。" if not plugins else
+            f"发现 {len(plugins)} 个清单。第三方代码不会被加载或执行。")
+
+    def install_plugin_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(self, "选择插件清单", "", "JSON (*.json)")
+        if not path:
+            return
+        try:
+            result = services.install_plugin_manifest(path)
+            QMessageBox.information(self, "插件清单已安装", result["name"] + "\\n" + result["status"])
+            self.refresh_plugins()
+        except Exception as exc:
+            QMessageBox.warning(self, "安装失败", str(exc))
+
+    def uninstall_plugin_selected(self):
+        item = self.plugin_list.currentItem()
+        if item is None:
+            QMessageBox.information(self, "请选择插件", "请先选择要卸载的插件清单。")
+            return
+        plugin_id = item.data(Qt.ItemDataRole.UserRole)
+        answer = QMessageBox.question(
+            self, "确认卸载",
+            f"仅删除插件 {plugin_id} 的清单文件，不删除插件代码。是否继续？")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            services.uninstall_plugin_manifest(plugin_id)
+            self.refresh_plugins()
+            QMessageBox.information(self, "卸载完成", "已移除插件清单。")
+        except Exception as exc:
+            QMessageBox.warning(self, "卸载失败", str(exc))
 
     def refresh_system_info(self):
         snap = services.hardware_snapshot()
