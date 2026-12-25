@@ -45,6 +45,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'V4 test suite failed; packaging stopped.' }
       - name: Build V4 desktop application
         run: python -m PyInstaller --noconfirm --clean --windowed --name WindowsSuperControlCenterV4 --collect-all PySide6 wsc_v4.py
+      - name: Build bundled legacy V3 command center
+        run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name WindowsControlCenterLegacy --distpath dist/legacy --workpath build/legacy windows_control_center.py
+      - name: Include legacy executable and release documentation
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/WindowsSuperControlCenterV4/legacy | Out-Null
+          Copy-Item dist/legacy/WindowsControlCenterLegacy.exe dist/WindowsSuperControlCenterV4/legacy/WindowsControlCenterLegacy.exe
       - name: Include release notes and license
         shell: pwsh
         run: |
