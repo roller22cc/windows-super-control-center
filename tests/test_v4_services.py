@@ -84,9 +84,12 @@ class V4ServiceTests(unittest.TestCase):
                     [{"status": "started", "detail": "open_task_manager"}]
                 )
                 self.assertEqual(record["status"], "success")
+                raw_lines = log.read_text(encoding="utf-8").splitlines()
+                self.assertEqual(len(raw_lines), 1)
+                self.assertEqual(json.loads(raw_lines[0])["steps"], ["open_task_manager"])
                 self.assertEqual(len(services.read_workflow_log(1)), 1)
                 with log.open("a", encoding="utf-8") as stream:
-                    stream.write("not-json\\n")
+                    stream.write("not-json\n")
                 self.assertEqual(len(services.read_workflow_log(10)), 1)
                 with self.assertRaises(ValueError):
                     services.record_workflow_run(["open_task_manager"], [])
