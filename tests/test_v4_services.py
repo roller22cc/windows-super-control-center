@@ -195,6 +195,18 @@ class V4ServiceTests(unittest.TestCase):
         self.assertFalse(result["available"])
         self.assertEqual(result["running_games"], [])
 
+    def test_performance_report_exports_self_contained_html_and_sessions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "performance.html"
+            with patch.object(services, "hardware_snapshot") as hardware, patch.object(services, "gpu_snapshot", return_value={"available": False}), patch.object(services, "thermal_snapshot", return_value={"available": False}), patch.object(services, "game_process_snapshot", return_value={"available": True, "running_games": []}):
+                hardware.return_value = services.HardwareSnapshot(platform="Windows", hostname="test", cpu_percent=1.0, logical_cpus=4, memory_percent=2.0, memory_used_gb=1.0, memory_total_gb=8.0, disk_percent=3.0, disk_used_gb=3.0, disk_total_gb=100.0, note="test")
+                saved = services.export_performance_report(str(target), [], [], {"active": [], "completed": [{"name": "Test Game"}]})
+            content = Path(saved).read_text(encoding="utf-8")
+            self.assertIn("<!doctype html>", content)
+            self.assertIn("schema_version", content)
+            self.assertIn("game_sessions", content)
+            self.assertIn("Test Game", content)
+
     def test_performance_report_exports_bounded_samples(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "performance.json"
