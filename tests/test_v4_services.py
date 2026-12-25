@@ -25,9 +25,27 @@ class V4ServiceTests(unittest.TestCase):
     def test_plugin_manifest_is_data_only(self):
         with tempfile.TemporaryDirectory() as folder:
             manifest=Path(folder)/"demo"/"plugin.json"; manifest.parent.mkdir()
-            manifest.write_text(json.dumps({"id":"demo","name":"Demo","version":"1.0"}),encoding="utf-8")
+            manifest.write_text(json.dumps({"id":"demo","name":"Demo","version":"1.0","permissions":["read_system"]}),encoding="utf-8")
             result=services.discover_plugins(Path(folder))
             self.assertEqual(result[0]["id"],"demo"); self.assertIn("未加载代码",result[0]["status"])
+            self.assertEqual(result[0]["permissions"],"read_system")
+
+    def test_plugin_manifest_install_and_uninstall(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source=Path(folder)/"source.json"
+            source.write_text(json.dumps({"id":"demo","name":"Demo","version":"1.0"}),encoding="utf-8")
+            with patch.object(services,"APP_DIR",Path(folder)/"app"):
+                result=services.install_plugin_manifest(str(source))
+                self.assertEqual(result["id"],"demo")
+                self.assertEqual(services.discover_plugins()[0]["id"],"demo")
+                services.uninstall_plugin_manifest("demo")
+                self.assertEqual(services.discover_plugins(), [])
+                with self.assertRaises(ValueError):
+                    services.uninstall_plugin_manifest("../outside")
+
+    def test_plugin_manifest_rejects_invalid_identifier(self):
+        with self.assertRaises(ValueError):
+            services._validate_plugin_manifest({"id":"../bad","name":"Bad","version":"1.0"})
     def test_workflow_validation_and_round_trip(self):
         self.assertEqual(services.validate_workflow_steps(["open_task_manager"]), ["open_task_manager"])
         with self.assertRaises(ValueError):
