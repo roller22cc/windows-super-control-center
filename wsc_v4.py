@@ -192,6 +192,15 @@ class MainWindow(QMainWindow):
         for key, title in [("cpu","处理器"),("memory","物理内存"),("disk","系统盘"),("gpu","GPU")]:
             card = Card(title); self.hardware_labels[key] = card; layout.addWidget(card)
         self.hardware_inventory_text = QTextEdit(); self.hardware_inventory_text.setReadOnly(True); self.hardware_inventory_text.setMaximumHeight(220); layout.addWidget(self.hardware_inventory_text)
+        self.gpu_table = QTableWidget(0, 8)
+        self.gpu_table.setHorizontalHeaderLabels(["GPU / 厂商", "利用率 %", "显存已用 MB", "显存总量 MB", "温度 °C", "功耗 W", "核心 MHz", "显存 MHz"])
+        self.gpu_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.gpu_table.setMaximumHeight(210)
+        layout.addWidget(QLabel("统一 GPU 遥测"))
+        layout.addWidget(self.gpu_table)
+        self.gpu_status_label = QLabel("GPU 遥测：等待采样…")
+        self.gpu_status_label.setObjectName("Muted")
+        layout.addWidget(self.gpu_status_label)
         inventory_btn = QPushButton("刷新 CPU / 主板 / BIOS / 内存条清单"); inventory_btn.clicked.connect(self.refresh_hardware_inventory); layout.addWidget(inventory_btn)
         self.disk_health_text = QTextEdit(); self.disk_health_text.setReadOnly(True); self.disk_health_text.setMaximumHeight(150); layout.addWidget(self.disk_health_text)
         layout.addStretch()
@@ -386,6 +395,7 @@ class MainWindow(QMainWindow):
                 self.hardware_labels[key].value.setText(value)
                 self.hardware_labels[key].detail.setText(detail)
         gpu = services.gpu_snapshot()
+        self.update_gpu_panel(gpu)
         if hasattr(self, "game_cards"):
             self.game_cards["cpu"].value.setText(cpu)
             self.game_cards["memory"].value.setText(memory)
@@ -413,8 +423,22 @@ class MainWindow(QMainWindow):
             self.load_game_session_history()
 
 
+    def update_gpu_panel(self, gpu):
+        devices = gpu.get("devices", []) if isinstance(gpu, dict) else []
+        if hasattr(self, "gpu_table"):
+            self.gpu_table.setRowCount(len(devices))
+            keys = ("name", "utilization_percent", "memory_used_mb", "memory_total_mb",
+                    "temperature_c", "power_w", "core_clock_mhz", "memory_clock_mhz")
+            for row, device in enumerate(devices):
+                for column, key in enumerate(keys):
+                    value = device.get(key)
+                    cell = "—" if value is None else (str(value) if column == 0 else "{:g}".format(value))
+                    self.gpu_table.setItem(row, column, QTableWidgetItem(cell))
+        if hasattr(self, "gpu_status_label"):
+            self.gpu_status_label.setText(str(gpu.get("provider", "GPU")) + " · " + str(gpu.get("note", "")))
     def refresh_hardware_details(self):
         gpu = services.gpu_snapshot()
+        self.update_gpu_panel(gpu)
         health = services.disk_health_snapshot()
         self.hardware_labels["gpu"].value.setText("已识别" if gpu.get("available") else "不可用")
         self.hardware_labels["gpu"].detail.setText(
