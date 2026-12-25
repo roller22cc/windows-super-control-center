@@ -177,6 +177,7 @@ class MainWindow(QMainWindow):
         self._last_game_detection = {"available": False, "running_games": []}
         self._refresh_inflight = False
         self._snapshot_pool = QThreadPool.globalInstance()
+        self._active_snapshot_worker = None
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
         outer.addLayout(content,1)
         self._build_pages()
@@ -397,6 +398,7 @@ class MainWindow(QMainWindow):
         if self._refresh_inflight: return
         self._refresh_inflight = True
         worker = SnapshotWorker()
+        self._active_snapshot_worker = worker
         worker.signals.result.connect(self.apply_live_snapshot)
         worker.signals.error.connect(self.handle_snapshot_error)
         worker.signals.finished.connect(self.finish_snapshot_refresh)
@@ -408,6 +410,7 @@ class MainWindow(QMainWindow):
 
     def finish_snapshot_refresh(self):
         self._refresh_inflight = False
+        self._active_snapshot_worker = None
 
     def apply_live_snapshot(self, data):
         snap = data["hardware"]
