@@ -591,6 +591,59 @@ _GAME_PROCESS_NAMES = {
 }
 
 
+
+class GameSessionTracker:
+    """In-memory game session state machine; it never launches or terminates processes."""
+    def __init__(self):
+        self.active = {}
+        self.completed = []
+
+    def update(self, running_games: Any, cpu_percent: Optional[float] = None,
+               memory_percent: Optional[float] = None, gpu: Optional[Dict[str, Any]] = None,
+               now: Optional[datetime] = None) -> Dict[str, Any]:
+        now = now or datetime.now().astimezone()
+        detected = {}
+        for game in running_games if isinstance(running_games, list) else []:
+            if not isinstance(game, dict):
+                continue
+            name = str(game.get("name") or "").strip()[:100]
+            pid = game.get("pid")
+            if name and isinstance(pid, int) and pid > 0:
+                detected[(pid, name)] = {"pid": pid, "name": name}
+        started, ended = [], []
+        for key, game in detected.items():
+            if key not in self.active:
+                self.active[key] = {
+                    "pid": game["pid"], "name": game["name"],
+                    "started_at": now.isoformat(), "samples": 0,
+                    "cpu_percent_sum": 0.0, "memory_percent_sum": 0.0,
+                    "gpu_samples": 0
+                }
+                started.append(game["name"])
+            session = self.active[key]
+            if isinstance(cpu_percent, (int, float)) and 0 <= cpu_percent <= 100:
+                session["cpu_percent_sum"] += float(cpu_percent)
+            if isinstance(memory_percent, (int, float)) and 0 <= memory_percent <= 100:
+                session["memory_percent_sum"] += float(memory_percent)
+            session["samples"] += 1
+            if isinstance(gpu, dict) and gpu.get("telemetry"):
+                session["gpu_samples"] += 1
+        for key in list(self.active):
+            if key not in detected:
+                session = self.active.pop(key)
+                session["ended_at"] = now.isoformat()
+                count = max(1, session["samples"])
+                session["average_cpu_percent"] = round(session["cpu_percent_sum"] / count, 2)
+                session["average_memory_percent"] = round(session["memory_percent_sum"] / count, 2)
+                session["cpu_percent_sum"] = round(session["cpu_percent_sum"], 2)
+                session["memory_percent_sum"] = round(session["memory_percent_sum"], 2)
+                ended.append(session)
+                self.completed.append(session)
+        self.completed = self.completed[-100:]
+        return {"active": list(self.active.values()), "started": started,
+                "ended": ended, "completed_count": len(self.completed)}
+
+
 def game_process_snapshot() -> Dict[str, Any]:
     """Detect a conservative set of known games by executable name/path; read-only."""
     if psutil is None:
