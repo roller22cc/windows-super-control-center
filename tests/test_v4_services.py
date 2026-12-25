@@ -205,7 +205,8 @@ class V4ServiceTests(unittest.TestCase):
             self.assertIn("<!doctype html>", content)
             self.assertIn("schema_version", content)
             self.assertIn("game_sessions", content)
-            self.assertIn("Test Game", content)
+            self.assertIn("completed", content)
+            self.assertNotIn("Test Game", content)
 
     def test_performance_report_exports_bounded_samples(self):
         with tempfile.TemporaryDirectory() as folder:
