@@ -4,7 +4,7 @@ import json, sys, time
 from pathlib import Path
 
 try:
-    from PySide6.QtCore import QTimer, Qt
+    from PySide6.QtCore import QTimer, Qt, QObject, QRunnable, QThreadPool, Signal
     from PySide6.QtGui import QPainter, QPen, QColor
     from PySide6.QtWidgets import (
         QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
@@ -110,6 +110,33 @@ class TrafficGraph(QWidget):
         painter.setPen(QColor("#64748b"))
         painter.drawText(14, self.height()-4, self.legend)
 
+class SnapshotSignals(QObject):
+    result = Signal(object)
+    error = Signal(str)
+    finished = Signal()
+
+class SnapshotWorker(QRunnable):
+    """Collect potentially slow OS and vendor telemetry off the GUI thread."""
+    def __init__(self):
+        super().__init__()
+        self.signals = SnapshotSignals()
+
+    def run(self):
+        try:
+            hardware = services.hardware_snapshot()
+            network = services.network_snapshot()
+            gpu = services.gpu_snapshot()
+            games = services.game_process_snapshot()
+            game_metrics = services.game_process_metrics_snapshot(games.get("running_games", []))
+            self.signals.result.emit({
+                "hardware": hardware, "network": network, "gpu": gpu,
+                "games": games, "game_metrics": game_metrics.get("processes", [])
+            })
+        except Exception as exc:
+            self.signals.error.emit(str(exc))
+        finally:
+            self.signals.finished.emit()
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -148,6 +175,8 @@ class MainWindow(QMainWindow):
         self._gpu_store = services.GpuTelemetryStore()
         self._game_tracker = services.GameSessionTracker(self._game_store.load_active())
         self._last_game_detection = {"available": False, "running_games": []}
+        self._refresh_inflight = False
+        self._snapshot_pool = QThreadPool.globalInstance()
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
         outer.addLayout(content,1)
         self._build_pages()
@@ -364,7 +393,24 @@ class MainWindow(QMainWindow):
         elif index == 10: self.refresh_system_info()
 
     def refresh_live_data(self):
-        snap = services.hardware_snapshot()
+        # Keep slow WMI, GPU vendor and process polling off the Qt event loop.
+        if self._refresh_inflight: return
+        self._refresh_inflight = True
+        worker = SnapshotWorker()
+        worker.signals.result.connect(self.apply_live_snapshot)
+        worker.signals.error.connect(self.handle_snapshot_error)
+        worker.signals.finished.connect(self.finish_snapshot_refresh)
+        self._snapshot_pool.start(worker)
+
+    def handle_snapshot_error(self, message):
+        if hasattr(self, "dashboard_info"):
+            self.dashboard_info.setText("部分系统遥测暂时不可用：" + str(message)[:240])
+
+    def finish_snapshot_refresh(self):
+        self._refresh_inflight = False
+
+    def apply_live_snapshot(self, data):
+        snap = data["hardware"]
         cpu = f"{snap.cpu_percent:.0f}%" if snap.cpu_percent is not None else "不可用"
         memory = f"{snap.memory_percent:.0f}%" if snap.memory_percent is not None else "不可用"
         disk = f"{snap.disk_percent:.0f}%" if snap.disk_percent is not None else "不可用"
@@ -380,7 +426,7 @@ class MainWindow(QMainWindow):
             self._resource_history.append((float(snap.cpu_percent), float(snap.memory_percent)))
             self._resource_history = self._resource_history[-60:]
             self.resource_graph.set_samples(self._resource_history)
-        network_data = services.network_snapshot()
+        network_data = data["network"]
         net = network_data.get("traffic") or {}
         sent = net.get("sent_bytes"); received = net.get("received_bytes")
         now = time.monotonic()
@@ -413,7 +459,7 @@ class MainWindow(QMainWindow):
             if key in self.hardware_labels:
                 self.hardware_labels[key].value.setText(value)
                 self.hardware_labels[key].detail.setText(detail)
-        gpu = services.gpu_snapshot()
+        gpu = data["gpu"]
         self.update_gpu_panel(gpu)
         self._gpu_store.record(gpu)
         self.refresh_gpu_history()
@@ -425,10 +471,9 @@ class MainWindow(QMainWindow):
                 ("实时遥测" if gpu.get("telemetry") else "仅适配器信息")
                 + " · " + str(gpu.get("provider", gpu.get("note", "")))
             )
-        detection = services.game_process_snapshot()
+        detection = data["games"]
         self._last_game_detection = detection
-        game_metrics_data = services.game_process_metrics_snapshot(detection.get("running_games", []))
-        game_metrics = game_metrics_data.get("processes", [])
+        game_metrics = data["game_metrics"]
         session_update = self._game_tracker.update(
             detection.get("running_games", []), snap.cpu_percent, snap.memory_percent, gpu,
             game_metrics=game_metrics
