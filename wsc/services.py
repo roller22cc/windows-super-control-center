@@ -173,6 +173,40 @@ def restore_settings(archive_path: str) -> str:
     return str(SETTINGS_FILE)
 
 ALLOWED_WORKFLOWS = {"open_task_manager":["taskmgr"], "open_device_manager":["devmgmt.msc"], "open_storage_settings":["explorer.exe","ms-settings:storagesense"], "open_windows_update":["explorer.exe","ms-settings:windowsupdate"]}
+
+def validate_workflow_steps(steps: Any) -> List[str]:
+    """Validate a small workflow against the fixed built-in action allowlist."""
+    if not isinstance(steps, list) or not 1 <= len(steps) <= 20:
+        raise ValueError("工作流必须包含 1 至 20 个步骤。")
+    validated = []
+    for action_id in steps:
+        if not isinstance(action_id, str) or action_id not in ALLOWED_WORKFLOWS:
+            raise ValueError("工作流包含未授权的动作。")
+        validated.append(action_id)
+    return validated
+
+def save_workflow(destination: str, steps: Any) -> str:
+    validated = validate_workflow_steps(steps)
+    target = Path(destination).expanduser()
+    if target.suffix.lower() != ".json":
+        target = target.with_suffix(".json")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    payload = {"format": "wsc-workflow-v1", "steps": validated}
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return str(target)
+
+def load_workflow(source: str) -> List[str]:
+    target = Path(source).expanduser()
+    if not target.is_file() or target.stat().st_size > 64 * 1024:
+        raise ValueError("工作流文件不存在或超过 64 KB。")
+    try:
+        payload = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("工作流文件无法读取或 JSON 格式无效。") from exc
+    if not isinstance(payload, dict) or payload.get("format") != "wsc-workflow-v1":
+        raise ValueError("工作流格式或版本不受支持。")
+    return validate_workflow_steps(payload.get("steps"))
+
 def run_workflow_step(action_id: str) -> Dict[str, str]:
     if action_id not in ALLOWED_WORKFLOWS: raise ValueError("工作流动作不在安全白名单中。")
     if os.name != "nt": return {"status":"unsupported","detail":"仅支持 Windows。"}
