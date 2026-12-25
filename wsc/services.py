@@ -955,7 +955,7 @@ def export_performance_report(destination: str, cpu_memory_samples: Any = None,
         "schema_version": 1,
         "generated_at": datetime.now().astimezone().isoformat(),
         "hardware": _privacy_safe_hardware(hardware_snapshot()),
-        "gpu": gpu_snapshot(),
+        "gpu": _privacy_safe_gpu(gpu_snapshot()),
         "thermal": thermal_snapshot(),
         "game_detection": {
             "available": bool(game_snapshot.get("available")),
@@ -1093,6 +1093,39 @@ def _privacy_safe_hardware(snapshot: HardwareSnapshot) -> Dict[str, Any]:
     return data
 
 
+def _privacy_safe_gpu(snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    """Remove device instance identifiers that may be unique to a machine."""
+    if not isinstance(snapshot, dict):
+        return {"available": False, "telemetry": False, "devices": []}
+    result = {key: value for key, value in snapshot.items() if key != "devices"}
+    result["devices"] = []
+    for device in snapshot.get("devices", []):
+        if not isinstance(device, dict):
+            continue
+        result["devices"].append({
+            key: value for key, value in device.items()
+            if key not in {"pnp_device_id", "serial_number", "device_id"}
+        })
+    return result
+
+
+def _privacy_safe_disks(snapshot: Dict[str, Any]) -> Dict[str, Any]:
+    """Keep health attributes but omit device names and hardware identifiers."""
+    if not isinstance(snapshot, dict):
+        return {"available": False}
+    if not isinstance(snapshot.get("devices"), list):
+        return {key: value for key, value in snapshot.items() if key != "devices"}
+    fields = {"MediaType", "HealthStatus", "OperationalStatus", "Size"}
+    return {
+        "available": bool(snapshot.get("available")),
+        "devices": [
+            {key: value for key, value in row.items() if key in fields}
+            for row in snapshot["devices"] if isinstance(row, dict)
+        ],
+        **({"note": snapshot["note"]} if isinstance(snapshot.get("note"), str) else {}),
+    }
+
+
 def _privacy_safe_network(snapshot: Dict[str, Any]) -> Dict[str, Any]:
     """Keep aggregate traffic only; do not export local IPs, adapter names or hostname."""
     traffic = snapshot.get("traffic")
@@ -1129,8 +1162,8 @@ def export_system_report(destination: str) -> str:
         "network": _privacy_safe_network(network_snapshot()),
         "maintenance": maintenance_recommendations(),
         "security": security_snapshot(),
-        "gpu": gpu_snapshot(),
-        "disk_health": disk_health_snapshot(),
+        "gpu": _privacy_safe_gpu(gpu_snapshot()),
+        "disk_health": _privacy_safe_disks(disk_health_snapshot()),
         "generated_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
         "privacy": "默认省略主机名、本机 IP、网卡名称、用户目录和进程命令行。",
     }
