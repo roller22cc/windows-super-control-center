@@ -47,5 +47,12 @@ jobs:
       - name: Compile application
         run: python -m compileall -q windows_control_center.py wsc wsc_v4.py tests
 
+      - name: V4 Fluent UI startup smoke test
+        if: matrix.python-version != '3.9'
+        shell: pwsh
+        run: |
+          $env:QT_QPA_PLATFORM = 'offscreen'
+          python -c "from PySide6.QtWidgets import QApplication; from wsc_v4 import MainWindow; app=QApplication([]); window=MainWindow(); assert window.stack.count() == 11; window.close()"
+
       - name: Run smoke tests
         run: python -m unittest discover -s tests -v
