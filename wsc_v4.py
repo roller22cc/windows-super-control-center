@@ -135,6 +135,7 @@ class MainWindow(QMainWindow):
         content.addLayout(header)
         self._last_network_sample = None
         self._network_history = []
+        self._resource_history = []
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
         outer.addLayout(content,1)
         self._build_pages()
