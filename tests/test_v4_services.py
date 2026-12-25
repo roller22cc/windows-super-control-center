@@ -78,6 +78,33 @@ class V4ServiceTests(unittest.TestCase):
 
 
 
+    def test_game_process_metrics_snapshot_contract(self):
+        fake_proc = type("Proc", (), {
+            "cpu_percent": lambda self, interval=None: 160.0,
+            "memory_info": lambda self: type("Mem", (), {"rss": 104857600})(),
+            "memory_percent": lambda self: 2.5
+        })()
+        fake_psutil = type("Psutil", (), {
+            "cpu_count": staticmethod(lambda logical=True: 8),
+            "Process": staticmethod(lambda pid: fake_proc)
+        })()
+        with patch.object(services, "psutil", fake_psutil):
+            result = services.game_process_metrics_snapshot([{"pid": 42, "name": "Test Game"}])
+        self.assertTrue(result["available"])
+        self.assertEqual(result["processes"][0]["cpu_percent"], 20.0)
+        self.assertEqual(result["processes"][0]["memory_percent"], 2.5)
+        self.assertEqual(result["processes"][0]["memory_mb"], 100.0)
+
+    def test_game_session_tracker_aggregates_per_game_metrics(self):
+        tracker = services.GameSessionTracker()
+        games = [{"pid": 42, "name": "Test Game"}]
+        metric = [{"pid": 42, "cpu_percent": 30.0, "memory_percent": 4.0}]
+        tracker.update(games, 50, 60, game_metrics=metric)
+        tracker.update(games, 50, 60, game_metrics=metric)
+        result = tracker.update([], 0, 0)
+        self.assertEqual(result["ended"][0]["average_game_cpu_percent"], 30.0)
+        self.assertEqual(result["ended"][0]["average_game_memory_percent"], 4.0)
+
     def test_game_session_store_persists_active_and_completed_sessions(self):
         with tempfile.TemporaryDirectory() as folder:
             store = services.GameSessionStore(Path(folder) / 'sessions.sqlite3')
