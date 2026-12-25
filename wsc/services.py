@@ -576,6 +576,85 @@ def top_process_snapshot(limit: int = 8) -> Dict[str, Any]:
         return {"available": False, "processes": [], "note": "进程清单读取失败：" + str(exc)}
 
 
+
+_GAME_PROCESS_NAMES = {
+    "cs2.exe": "Counter-Strike 2", "dota2.exe": "Dota 2",
+    "valorant-win64-shipping.exe": "VALORANT",
+    "league of legends.exe": "League of Legends",
+    "fortniteclient-win64-shipping.exe": "Fortnite",
+    "overwatch.exe": "Overwatch", "wow.exe": "World of Warcraft",
+    "eldenring.exe": "Elden Ring", "cyberpunk2077.exe": "Cyberpunk 2077",
+    "helldivers2.exe": "HELLDIVERS 2", "r5apex.exe": "Apex Legends",
+    "rocketleague.exe": "Rocket League", "minecraft.exe": "Minecraft",
+    "javaw.exe": "Java game (可能为 Minecraft)", "gta5.exe": "Grand Theft Auto V",
+    "reddeadredemption2.exe": "Red Dead Redemption 2"
+}
+
+
+def game_process_snapshot() -> Dict[str, Any]:
+    """Detect a conservative set of known games by executable name/path; read-only."""
+    if psutil is None:
+        return {"available": False, "running_games": [], "note": "安装 psutil 后可识别游戏进程。"}
+    running = []
+    seen = set()
+    try:
+        for proc in psutil.process_iter(["pid", "name", "exe"]):
+            try:
+                info = proc.info
+                name = str(info.get("name") or "").lower()
+                exe = str(info.get("exe") or "").lower()
+                label = _GAME_PROCESS_NAMES.get(name)
+                if not label and "\\\\steamapps\\\\common\\\\" in exe:
+                    folder = exe.split("\\\\steamapps\\\\common\\\\", 1)[1].split("\\\\", 1)[0]
+                    if folder and folder.lower() not in ("steamworks shared", "steam"):
+                        label = folder.replace("_", " ")[:80] + " (Steam)"
+                if label and (info.get("pid"), label) not in seen:
+                    seen.add((info.get("pid"), label))
+                    running.append({"pid": int(info.get("pid") or 0), "name": label,
+                                    "executable": name[:100]})
+            except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, AttributeError):
+                continue
+        return {"available": True, "running_games": running[:50],
+                "note": "根据已知游戏进程名及 Steam 安装目录识别；未识别的游戏不会被推断。"}
+    except Exception as exc:
+        return {"available": False, "running_games": [], "note": "游戏进程检测失败：" + str(exc)}
+
+
+def export_performance_report(destination: str, cpu_memory_samples: Any = None,
+                              network_samples: Any = None) -> str:
+    """Export a bounded JSON snapshot; process command lines and personal file paths are excluded."""
+    def clean_samples(value: Any) -> List[Dict[str, float]]:
+        if not isinstance(value, list):
+            return []
+        cleaned = []
+        for item in value[-300:]:
+            if not isinstance(item, (list, tuple)) or len(item) != 2:
+                continue
+            try:
+                a, b = float(item[0]), float(item[1])
+                if not (0 <= a <= 1000000 and 0 <= b <= 1000000):
+                    continue
+                cleaned.append({"first": round(a, 2), "second": round(b, 2)})
+            except (TypeError, ValueError, OverflowError):
+                continue
+        return cleaned
+    report = {
+        "schema_version": 1,
+        "generated_at": datetime.now().astimezone().isoformat(),
+        "hardware": asdict(hardware_snapshot()),
+        "gpu": gpu_snapshot(),
+        "thermal": thermal_snapshot(),
+        "game_detection": game_process_snapshot(),
+        "cpu_memory_samples": clean_samples(cpu_memory_samples),
+        "network_samples_kb_s": clean_samples(network_samples),
+        "privacy": "仅包含系统资源与已识别游戏进程摘要；不包含命令行、用户名或文件内容。"
+    }
+    target = Path(destination).expanduser()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    return str(target)
+
+
 def game_session_snapshot() -> Dict[str, Any]:
     snap = hardware_snapshot()
     return {"mode":"monitor-only","cpu_percent":snap.cpu_percent,"memory_percent":snap.memory_percent,"note":"仅监控，不结束进程或更改电源计划。"}
