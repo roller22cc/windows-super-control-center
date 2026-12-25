@@ -296,6 +296,67 @@ def run_workflow_step(action_id: str) -> Dict[str, str]:
     subprocess.Popen(ALLOWED_WORKFLOWS[action_id], shell=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return {"status":"started","detail":action_id}
 
+
+WORKFLOW_LOG_FILE = APP_DIR / "workflow-log.jsonl"
+
+def record_workflow_run(steps: Any, results: Any) -> Dict[str, Any]:
+    validated = validate_workflow_steps(steps)
+    if not isinstance(results, list) or len(results) != len(validated):
+        raise ValueError("工作流结果数量与步骤不匹配。")
+    safe_results = []
+    for result in results:
+        if not isinstance(result, dict):
+            raise ValueError("工作流结果格式无效。")
+        safe_results.append({"status": str(result.get("status", "unknown"))[:24],
+                             "detail": str(result.get("detail", ""))[:500]})
+    record = {
+        "timestamp": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "status": "success" if all(x["status"] in ("started", "success") for x in safe_results) else "partial_or_failed",
+        "steps": validated, "results": safe_results,
+    }
+    WORKFLOW_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
+    existing_size = WORKFLOW_LOG_FILE.stat().st_size if WORKFLOW_LOG_FILE.exists() else 0
+    if existing_size > 512 * 1024:
+        rotated = WORKFLOW_LOG_FILE.with_suffix(".jsonl.old")
+        try:
+            if rotated.exists():
+                rotated.unlink()
+            WORKFLOW_LOG_FILE.replace(rotated)
+        except OSError:
+            pass
+    with WORKFLOW_LOG_FILE.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(record, ensure_ascii=False) + "\\n")
+    return record
+
+def read_workflow_log(limit: int = 100) -> List[Dict[str, Any]]:
+    if not WORKFLOW_LOG_FILE.is_file():
+        return []
+    try:
+        lines = WORKFLOW_LOG_FILE.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return []
+    records = []
+    for line in lines[-max(1, min(int(limit), 500)):]:
+        try:
+            item = json.loads(line)
+            steps = validate_workflow_steps(item.get("steps"))
+            results = item.get("results")
+            if not isinstance(results, list) or len(results) != len(steps):
+                continue
+            clean_results = []
+            for result in results:
+                if not isinstance(result, dict):
+                    raise ValueError("日志结果格式无效")
+                clean_results.append({"status": str(result.get("status", "unknown"))[:24],
+                                      "detail": str(result.get("detail", ""))[:500]})
+            records.append({"timestamp": str(item.get("timestamp", ""))[:32],
+                            "status": str(item.get("status", "unknown"))[:24],
+                            "steps": steps, "results": clean_results})
+        except (ValueError, TypeError, AttributeError):
+            continue
+    return records
+
+
 def game_session_snapshot() -> Dict[str, Any]:
     snap = hardware_snapshot()
     return {"mode":"monitor-only","cpu_percent":snap.cpu_percent,"memory_percent":snap.memory_percent,"note":"仅监控，不结束进程或更改电源计划。"}
