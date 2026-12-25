@@ -9,7 +9,7 @@ try:
         QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
         QMainWindow, QMessageBox, QPushButton, QStackedWidget, QVBoxLayout,
         QWidget, QFileDialog, QLineEdit, QTextEdit, QTableWidget,
-        QTableWidgetItem, QHeaderView, QComboBox
+        QTableWidgetItem, QHeaderView, QComboBox, QDateTimeEdit, QCheckBox
     )
 except ImportError as exc:
     raise SystemExit("V4 Fluent UI 需要 PySide6：python -m pip install -r requirements-ui.txt") from exc
@@ -95,6 +95,7 @@ class MainWindow(QMainWindow):
         self._build_pages()
         self.nav.currentRowChanged.connect(self.change_page)
         self.timer = QTimer(self); self.timer.timeout.connect(self.refresh_live_data); self.timer.start(2500)
+        self.scheduler_timer = QTimer(self); self.scheduler_timer.timeout.connect(self.process_scheduled_actions); self.scheduler_timer.start(15000)
         self.refresh_live_data()
 
     def apply_theme(self, index: int = 0):
@@ -136,6 +137,8 @@ class MainWindow(QMainWindow):
         self.hardware_labels = {}
         for key, title in [("cpu","处理器"),("memory","物理内存"),("disk","系统盘"),("gpu","GPU")]:
             card = Card(title); self.hardware_labels[key] = card; layout.addWidget(card)
+        self.hardware_inventory_text = QTextEdit(); self.hardware_inventory_text.setReadOnly(True); self.hardware_inventory_text.setMaximumHeight(220); layout.addWidget(self.hardware_inventory_text)
+        inventory_btn = QPushButton("刷新 CPU / 主板 / BIOS / 内存条清单"); inventory_btn.clicked.connect(self.refresh_hardware_inventory); layout.addWidget(inventory_btn)
         self.disk_health_text = QTextEdit(); self.disk_health_text.setReadOnly(True); self.disk_health_text.setMaximumHeight(150); layout.addWidget(self.disk_health_text)
         layout.addStretch()
 
@@ -173,6 +176,19 @@ class MainWindow(QMainWindow):
         for label, handler in [("添加步骤",self.add_workflow_step),("移除选中",self.remove_workflow_step),("保存",self.save_workflow_dialog),("载入",self.load_workflow_dialog),("运行",self.run_workflow)]:
             button = QPushButton(label); button.clicked.connect(handler); workflow_row.addWidget(button)
         layout.addLayout(workflow_row)
+        self.schedule_name = QLineEdit(); self.schedule_name.setPlaceholderText("计划任务名称")
+        self.schedule_action = QComboBox()
+        for label, action_id in [("打开任务管理器","open_task_manager"),("打开设备管理器","open_device_manager"),("打开存储设置","open_storage_settings"),("打开 Windows 更新","open_windows_update")]:
+            self.schedule_action.addItem(label, action_id)
+        self.schedule_time = QDateTimeEdit(); self.schedule_time.setCalendarPopup(True); self.schedule_time.setDateTime(__import__("PySide6.QtCore", fromlist=["QDateTime"]).QDateTime.currentDateTime().addSecs(3600))
+        self.schedule_daily = QCheckBox("每日重复（仅应用运行期间执行）")
+        schedule_row = QHBoxLayout()
+        schedule_row.addWidget(self.schedule_name, 1); schedule_row.addWidget(self.schedule_action, 1)
+        schedule_row.addWidget(self.schedule_time); schedule_row.addWidget(self.schedule_daily)
+        add_schedule = QPushButton("添加计划"); add_schedule.clicked.connect(self.add_schedule_from_ui)
+        schedule_row.addWidget(add_schedule); layout.addLayout(schedule_row)
+        self.schedule_list = QListWidget(); self.schedule_list.setMaximumHeight(120); layout.addWidget(self.schedule_list)
+        remove_schedule = QPushButton("删除选中计划"); remove_schedule.clicked.connect(self.remove_schedule_from_ui); layout.addWidget(remove_schedule)
         self.workflow_log_text = QTextEdit(); self.workflow_log_text.setReadOnly(True)
         self.workflow_log_text.setMaximumHeight(150)
         layout.addWidget(QLabel("最近执行记录"))
@@ -237,7 +253,7 @@ class MainWindow(QMainWindow):
         if index == 3: self.refresh_maintenance()
         elif index == 2: self.refresh_hardware_details()
         elif index == 4: self.refresh_network()
-        elif index == 6: self.refresh_security()
+        elif index == 5: self.refresh_scheduled_actions()\n        elif index == 6: self.refresh_security()
         elif index == 7: self.refresh_game()
         elif index == 9: self.refresh_plugins()
         elif index == 10: self.refresh_system_info()
