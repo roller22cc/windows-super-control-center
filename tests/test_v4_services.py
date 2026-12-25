@@ -323,6 +323,25 @@ class V4ServiceTests(unittest.TestCase):
                 services.backup_settings(str(archive_path)); settings.write_text("{}",encoding="utf-8")
                 services.restore_settings(str(archive_path))
                 self.assertEqual(json.loads(settings.read_text(encoding="utf-8")),{"favorites":["taskmgr"]})
+    def test_restore_rejects_extra_archive_members(self):
+        with tempfile.TemporaryDirectory() as folder:
+            archive_path = Path(folder) / "extra.zip"
+            with zipfile.ZipFile(archive_path, "w") as archive:
+                archive.writestr("settings.json", "{}")
+                archive.writestr("BACKUP-INFO.json", json.dumps({"scope": "应用设置文件"}))
+                archive.writestr("../outside.txt", "must not be extracted")
+            with patch.object(services, "SETTINGS_FILE", Path(folder) / "settings.json"):
+                with self.assertRaises(ValueError):
+                    services.restore_settings(str(archive_path))
+                self.assertFalse((Path(folder).parent / "outside.txt").exists())
+
+    def test_restore_rejects_oversized_compressed_archive(self):
+        with tempfile.TemporaryDirectory() as folder:
+            archive_path = Path(folder) / "large.zip"
+            archive_path.write_bytes(b"x" * (10 * 1024 * 1024 + 1))
+            with self.assertRaises(ValueError):
+                services.restore_settings(str(archive_path))
+
     def test_restore_rejects_untrusted_archive_scope(self):
         with tempfile.TemporaryDirectory() as folder:
             archive_path=Path(folder)/"bad.zip"
