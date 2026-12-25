@@ -8,6 +8,23 @@ class V4ServiceTests(unittest.TestCase):
     def test_hardware_snapshot_contract(self):
         item=services.hardware_snapshot()
         self.assertTrue(item.platform); self.assertTrue(item.hostname)
+    def test_gpu_snapshot_falls_back_to_windows_adapter_inventory(self):
+        class Result:
+            def __init__(self, returncode, stdout=""):
+                self.returncode = returncode
+                self.stdout = stdout
+                self.stderr = ""
+        payload = json.dumps({"Name": "Intel(R) UHD Graphics", "AdapterRAM": 1073741824,
+                              "DriverVersion": "1.2.3", "Status": "OK", "PNPDeviceID": "PCI\\\\VEN_8086"})
+        with patch.object(services.os, "name", "nt"), patch.object(
+            services.subprocess, "run", side_effect=[Result(1), Result(0, payload)]
+        ):
+            result = services.gpu_snapshot()
+        self.assertTrue(result["available"])
+        self.assertEqual(result["provider"], "Windows WMI")
+        self.assertFalse(result["telemetry"])
+        self.assertEqual(result["devices"][0]["name"], "Intel(R) UHD Graphics")
+
     def test_network_snapshot_serializable(self):
         data=services.network_snapshot(); json.dumps(data); self.assertIn("hostname",data)
     def test_ping_rejects_option_injection_and_invalid_host(self):
