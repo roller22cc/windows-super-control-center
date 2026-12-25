@@ -349,7 +349,7 @@ def record_workflow_run(steps: Any, results: Any) -> Dict[str, Any]:
         except OSError:
             pass
     with WORKFLOW_LOG_FILE.open("a", encoding="utf-8") as stream:
-        stream.write(json.dumps(record, ensure_ascii=False) + "\\n")
+        stream.write(json.dumps(record, ensure_ascii=False) + "\n")
     return record
 
 def read_workflow_log(limit: int = 100) -> List[Dict[str, Any]]:
