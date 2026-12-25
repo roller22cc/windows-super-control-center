@@ -275,6 +275,12 @@ class MainWindow(QMainWindow):
         for i,(key,title) in enumerate([("cpu","CPU 使用率"),("memory","内存使用率"),("gpu","GPU 状态")]):
             card = Card(title); self.game_cards[key] = card; grid.addWidget(card,0,i)
         layout.addLayout(grid)
+        self.game_detection_label = QLabel("游戏检测：等待扫描")
+        self.game_detection_label.setObjectName("Muted")
+        layout.addWidget(self.game_detection_label)
+        game_report_btn = QPushButton("导出游戏与性能报告")
+        game_report_btn.clicked.connect(self.export_performance_report)
+        layout.addWidget(game_report_btn)
         self.game_process_table = QTableWidget(0, 3)
         self.game_process_table.setHorizontalHeaderLabels(["进程", "PID", "内存 MB"])
         self.game_process_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
@@ -595,6 +601,24 @@ class MainWindow(QMainWindow):
         if not processes.get("available"):
             self.game_process_table.setRowCount(1)
             self.game_process_table.setItem(0, 0, QTableWidgetItem(processes.get("note", "不可用")))
+        detection = services.game_process_snapshot()
+        games = detection.get("running_games", [])
+        self.game_detection_label.setText(
+            "正在运行：" + ("、".join(item["name"] for item in games) if games else "未识别到已知游戏")
+            + " · " + detection.get("note", "")
+        )
+
+    def export_performance_report(self):
+        path, _ = QFileDialog.getSaveFileName(
+            self, "导出性能报告", "WSC_Performance_Report.json", "JSON 文件 (*.json)")
+        if not path:
+            return
+        try:
+            saved = services.export_performance_report(
+                path, self._resource_history, self._network_history)
+            QMessageBox.information(self, "报告已导出", "性能报告已保存：\\n" + saved)
+        except Exception as exc:
+            QMessageBox.warning(self, "导出失败", str(exc))
 
     def refresh_plugins(self):
         plugins = services.discover_plugins()
