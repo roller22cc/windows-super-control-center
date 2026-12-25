@@ -1,0 +1,35 @@
+# Windows Super Control Center V4.0.0 — Release Candidate
+
+**Status:** Release candidate / preview. Not a final stable release.
+
+## Highlights
+
+- New PySide6 desktop interface with a Fluent-inspired layout.
+- System overview, hardware monitoring, maintenance, network diagnostics and automation center.
+- GPU inventory and best-effort telemetry for NVIDIA, AMD and Intel adapters where vendor tooling exposes data.
+- Bounded local GPU history and game-session CPU/memory summaries.
+- JSON and self-contained HTML performance reports.
+- Configuration backup and plugin-manifest management. Plugin manifests are metadata only; third-party plugin code is not executed.
+
+## Compatibility
+
+- Windows 10 / Windows 11 target.
+- V4 graphical interface: Python 3.10+ when running from source.
+- Standalone Windows x64 package is built by GitHub Actions.
+- The legacy Tkinter entry point remains available separately.
+
+## Important limitations
+
+- GPU temperature, power, utilization and memory metrics depend on the installed GPU, driver and vendor tooling. Unsupported metrics remain unavailable rather than being fabricated.
+- FPS and frame-time capture are not included in this release candidate.
+- CI tests do not replace real-device testing on Windows 10 and Windows 11 hardware.
+- This candidate is not yet Authenticode-signed. SHA-256 checksums and build provenance do not replace code signing or guarantee the absence of SmartScreen warnings.
+
+## Verification before stable release
+
+1. Confirm the latest Windows CI and V4 package workflow succeed.
+2. Download and extract the ZIP on a clean Windows 10/11 machine.
+3. Launch the executable, inspect core pages, generate HTML/JSON reports, and test configuration backup/restore.
+4. Verify the SHA-256 value against `SHA256SUMS.txt`.
+5. Complete SignPath Foundation acceptance and signing integration before describing any binary as signed.
+6. Publish a stable tag only after maintainer acceptance of the real-device test results.
