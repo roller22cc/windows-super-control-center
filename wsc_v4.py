@@ -120,6 +120,9 @@ class SnapshotWorker(QRunnable):
     def __init__(self):
         super().__init__()
         self.signals = SnapshotSignals()
+        # Keep the QRunnable alive under explicit owner management until its
+        # queued Qt signals have been delivered on the GUI thread.
+        self.setAutoDelete(False)
 
     def run(self):
         try:
@@ -178,6 +181,7 @@ class MainWindow(QMainWindow):
         self._refresh_inflight = False
         self._snapshot_pool = QThreadPool.globalInstance()
         self._active_snapshot_worker = None
+        self._snapshot_workers = set()
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
         outer.addLayout(content,1)
         self._build_pages()
@@ -399,18 +403,23 @@ class MainWindow(QMainWindow):
         self._refresh_inflight = True
         worker = SnapshotWorker()
         self._active_snapshot_worker = worker
+        self._snapshot_workers.add(worker)
         worker.signals.result.connect(self.apply_live_snapshot)
         worker.signals.error.connect(self.handle_snapshot_error)
-        worker.signals.finished.connect(self.finish_snapshot_refresh)
+        worker.signals.finished.connect(lambda w=worker: self.finish_snapshot_refresh(w))
         self._snapshot_pool.start(worker)
 
     def handle_snapshot_error(self, message):
         if hasattr(self, "dashboard_info"):
             self.dashboard_info.setText("部分系统遥测暂时不可用：" + str(message)[:240])
 
-    def finish_snapshot_refresh(self):
+    def finish_snapshot_refresh(self, worker):
         self._refresh_inflight = False
-        self._active_snapshot_worker = None
+        if self._active_snapshot_worker is worker:
+            self._active_snapshot_worker = None
+        # Defer releasing the runnable/signals until the current queued signal
+        # delivery cycle has returned to the event loop.
+        QTimer.singleShot(0, lambda w=worker: self._snapshot_workers.discard(w))
 
     def apply_live_snapshot(self, data):
         snap = data["hardware"]
