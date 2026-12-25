@@ -287,6 +287,12 @@ class MainWindow(QMainWindow):
         if hasattr(self, "game_cards"):
             self.game_cards["cpu"].value.setText(cpu)
             self.game_cards["memory"].value.setText(memory)
+            gpu = services.gpu_snapshot()
+            self.game_cards["gpu"].value.setText("已识别" if gpu.get("available") else "不可用")
+            self.game_cards["gpu"].detail.setText(
+                ("实时遥测" if gpu.get("telemetry") else "仅适配器信息")
+                + " · " + str(gpu.get("provider", gpu.get("note", "")))
+            )
 
 
     def refresh_hardware_details(self):
@@ -441,9 +447,11 @@ class MainWindow(QMainWindow):
         self.game_cards["memory"].value.setText(
             f"{data['memory_percent']:.0f}%" if data.get("memory_percent") is not None else "不可用")
         gpu = services.gpu_snapshot()
-        self.game_cards["gpu"].value.setText("可用" if gpu.get("available") else "不可用")
+        self.game_cards["gpu"].value.setText("已识别" if gpu.get("available") else "不可用")
         self.game_cards["gpu"].detail.setText(
-            json.dumps(gpu.get("devices", gpu.get("note")), ensure_ascii=False))
+            ("实时遥测" if gpu.get("telemetry") else "仅适配器信息")
+            + " · " + str(gpu.get("provider", gpu.get("note", "")))
+        )
 
     def refresh_plugins(self):
         plugins = services.discover_plugins()
