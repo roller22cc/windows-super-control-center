@@ -84,23 +84,31 @@ class TrafficGraph(QWidget):
         painter.drawRoundedRect(rect, 8, 8)
         if len(self.samples) < 2:
             painter.setPen(QColor("#64748b"))
-            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "等待网络采样数据…")
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "等待 GPU 历史采样…")
             return
-        maximum = max(1.0, max(max(pair) for pair in self.samples))
-        width = rect.width()
-        height = rect.height()
-        for index, color, key in [(0, "#2563eb", 0), (1, "#16a34a", 1)]:
+        width, height = rect.width(), rect.height()
+        for color, key in [("#2563eb", 0), ("#16a34a", 1)]:
+            valid = [float(pair[key]) for pair in self.samples if pair[key] is not None]
+            if len(valid) < 2:
+                continue
+            maximum = max(1.0, max(valid))
             points = []
             for n, pair in enumerate(self.samples):
+                value = pair[key]
+                if value is None:
+                    points.append(None)
+                    continue
                 x = rect.left() + (n / max(1, len(self.samples)-1)) * width
-                y = rect.bottom() - (pair[key] / maximum) * (height - 12)
+                y = rect.bottom() - (float(value) / maximum) * (height - 12)
                 points.append((int(x), int(y)))
             painter.setPen(QPen(QColor(color), 2))
-            for p1, p2 in zip(points, points[1:]):
-                painter.drawLine(p1[0], p1[1], p2[0], p2[1])
+            previous = None
+            for point in points:
+                if point is not None and previous is not None:
+                    painter.drawLine(previous[0], previous[1], point[0], point[1])
+                previous = point
         painter.setPen(QColor("#64748b"))
         painter.drawText(14, self.height()-4, self.legend)
-
 
 class MainWindow(QMainWindow):
     def __init__(self):
@@ -460,7 +468,7 @@ class MainWindow(QMainWindow):
             samples.append((float(temperature or 0), float(power or 0)))
         self.gpu_history_graph.set_samples(samples)
         available = sum(1 for item in history if item.get("temperature_c") is not None or item.get("power_w") is not None)
-        self.gpu_history_note.setText("{} · {} 条历史采样；缺失指标以空值存储，图表暂以 0 作为绘图占位。".format(current or "无设备", available))
+        self.gpu_history_note.setText("{} · {} 条含有效指标的历史采样；缺失数据不会绘制为零。".format(current or "无设备", available))
     def update_gpu_panel(self, gpu):
         devices = gpu.get("devices", []) if isinstance(gpu, dict) else []
         if hasattr(self, "gpu_table"):
