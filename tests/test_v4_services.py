@@ -28,6 +28,15 @@ class V4ServiceTests(unittest.TestCase):
             manifest.write_text(json.dumps({"id":"demo","name":"Demo","version":"1.0"}),encoding="utf-8")
             result=services.discover_plugins(Path(folder))
             self.assertEqual(result[0]["id"],"demo"); self.assertIn("未加载代码",result[0]["status"])
+    def test_workflow_validation_and_round_trip(self):
+        self.assertEqual(services.validate_workflow_steps(["open_task_manager"]), ["open_task_manager"])
+        with self.assertRaises(ValueError):
+            services.validate_workflow_steps(["powershell Remove-Item"])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "workflow.json"
+            services.save_workflow(str(path), ["open_task_manager", "open_windows_update"])
+            self.assertEqual(services.load_workflow(str(path)), ["open_task_manager", "open_windows_update"])
+
     def test_maintenance_returns_guidance(self):
         self.assertTrue(services.maintenance_recommendations())
     def test_backup_and_restore_round_trip(self):
