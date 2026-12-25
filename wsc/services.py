@@ -38,7 +38,7 @@ def hardware_snapshot() -> HardwareSnapshot:
 
 
 def gpu_snapshot() -> Dict[str, Any]:
-    """Read NVIDIA GPU telemetry when the vendor CLI is installed."""
+    """Read NVIDIA telemetry, then fall back to Windows adapter inventory."""
     if os.name != "nt":
         return {"available": False, "note": "GPU 遥测当前仅在 Windows 中启用。"}
     try:
@@ -56,11 +56,35 @@ def gpu_snapshot() -> Dict[str, Any]:
                                  "memory_used_mb": parts[2], "memory_total_mb": parts[3],
                                  "temperature_c": parts[4]})
             if rows:
-                return {"available": True, "provider": "NVIDIA", "devices": rows}
+                return {"available": True, "provider": "NVIDIA", "telemetry": True, "devices": rows}
     except (OSError, subprocess.TimeoutExpired):
         pass
-    return {"available": False,
-            "note": "未检测到可用的 NVIDIA nvidia-smi。AMD/Intel GPU 遥测需后续适配厂商接口。"}
+    command = ("Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM,"
+               "DriverVersion,Status,PNPDeviceID | ConvertTo-Json -Compress")
+    try:
+        result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
+            capture_output=True, text=True, timeout=10, check=False,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if result.returncode == 0 and result.stdout.strip():
+            payload = json.loads(result.stdout)
+            devices = payload if isinstance(payload, list) else [payload]
+            rows = []
+            for item in devices:
+                if not isinstance(item, dict) or not item.get("Name"):
+                    continue
+                ram = item.get("AdapterRAM")
+                rows.append({"name": str(item.get("Name", "")),
+                             "adapter_memory_bytes": ram if isinstance(ram, int) else None,
+                             "driver_version": str(item.get("DriverVersion", "")),
+                             "status": str(item.get("Status", "")),
+                             "pnp_device_id": str(item.get("PNPDeviceID", ""))[:200]})
+            if rows:
+                return {"available": True, "provider": "Windows WMI",
+                        "telemetry": False, "devices": rows,
+                        "note": "已识别 GPU 与驱动信息；实时占用率、温度和显存使用量需要厂商遥测接口。"}
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, TypeError):
+        pass
+    return {"available": False, "telemetry": False, "note": "未检测到可读取的 GPU 适配器信息。"}
 
 def disk_health_snapshot() -> Dict[str, Any]:
     """Query Windows physical-disk health metadata; never changes disk state."""
