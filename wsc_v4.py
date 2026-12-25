@@ -734,19 +734,17 @@ class MainWindow(QMainWindow):
 
     def export_performance_report(self):
         path, _ = QFileDialog.getSaveFileName(
-            self, "导出性能报告", "WSC_Performance_Report.json", "JSON 文件 (*.json)")
+            self, "导出性能报告", "WSC_Performance_Report.html",
+            "HTML 报告 (*.html);;JSON 数据 (*.json)")
         if not path:
             return
         try:
-            saved = services.export_performance_report(
-                path, self._resource_history, self._network_history)
-            report_path = Path(saved)
-            payload = json.loads(report_path.read_text(encoding="utf-8"))
-            payload["game_sessions"] = {
+            sessions = {
                 "active": list(self._game_tracker.active.values()),
                 "completed": self._game_store.list_completed(100)
             }
-            report_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            saved = services.export_performance_report(
+                path, self._resource_history, self._network_history, sessions)
             QMessageBox.information(self, "报告已导出", "性能报告已保存：\\n" + saved)
         except Exception as exc:
             QMessageBox.warning(self, "导出失败", str(exc))
