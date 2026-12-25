@@ -191,6 +191,28 @@ class MainWindow(QMainWindow):
         self.scheduler_timer = QTimer(self); self.scheduler_timer.timeout.connect(self.process_scheduled_actions); self.scheduler_timer.start(15000)
         self.refresh_live_data()
 
+    def closeEvent(self, event):
+        # Stop periodic scheduling first. The snapshot worker can still be in a
+        # slow WMI/vendor call; keep its QObject signal source alive until the
+        # pool finishes, then disconnect queued callbacks before widgets die.
+        if hasattr(self, "timer"):
+            self.timer.stop()
+        if hasattr(self, "scheduler_timer"):
+            self.scheduler_timer.stop()
+        if hasattr(self, "_snapshot_pool"):
+            self._snapshot_pool.waitForDone(10000)
+        for worker in tuple(getattr(self, "_snapshot_workers", ())):
+            try:
+                worker.signals.result.disconnect()
+                worker.signals.error.disconnect()
+                worker.signals.finished.disconnect()
+            except (RuntimeError, TypeError):
+                pass
+        getattr(self, "_snapshot_workers", set()).clear()
+        self._active_snapshot_worker = None
+        self._refresh_inflight = False
+        super().closeEvent(event)
+
     def apply_theme(self, index: int = 0):
         theme = self.theme_selector.currentData() if hasattr(self, "theme_selector") else "light"
         app = QApplication.instance()
