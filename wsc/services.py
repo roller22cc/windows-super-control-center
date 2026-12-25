@@ -1,6 +1,6 @@
 """Safe, read-mostly V4 service layer."""
 from __future__ import annotations
-import ipaddress, json, os, platform, re, socket, subprocess, tempfile, time, zipfile
+import ipaddress, json, os, platform, re, socket, sqlite3, subprocess, tempfile, time, uuid, zipfile
 from datetime import datetime, timedelta
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -11,6 +11,7 @@ except Exception:
     psutil = None
 APP_DIR = Path(os.getenv("APPDATA") or Path.home()) / "WindowsControlCenter"
 SETTINGS_FILE = APP_DIR / "settings.json"
+GAME_SESSIONS_DB = APP_DIR / "game-sessions.sqlite3"
 SCHEDULE_FILE = APP_DIR / "scheduled-actions.json"
 
 @dataclass
@@ -592,11 +593,53 @@ _GAME_PROCESS_NAMES = {
 
 
 
+class GameSessionStore:
+    """Local SQLite persistence for game session summaries."""
+    def __init__(self, db_path: Optional[Path] = None):
+        self.db_path = Path(db_path or GAME_SESSIONS_DB)
+        self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+            db.execute("CREATE TABLE IF NOT EXISTS active_sessions (session_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
+            db.execute("CREATE TABLE IF NOT EXISTS completed_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT UNIQUE NOT NULL, payload TEXT NOT NULL)")
+
+    def sync(self, active: Any, ended: Any) -> None:
+        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+            for item in active if isinstance(active, list) else []:
+                if isinstance(item, dict) and item.get("session_id"):
+                    db.execute("INSERT INTO active_sessions VALUES(?,?) ON CONFLICT(session_id) DO UPDATE SET payload=excluded.payload", (item["session_id"], json.dumps(item, ensure_ascii=False)))
+            for item in ended if isinstance(ended, list) else []:
+                if isinstance(item, dict) and item.get("session_id"):
+                    db.execute("INSERT OR IGNORE INTO completed_sessions(session_id,payload) VALUES(?,?)", (item["session_id"], json.dumps(item, ensure_ascii=False)))
+                    db.execute("DELETE FROM active_sessions WHERE session_id=?", (item["session_id"],))
+
+    def _read(self, sql: str, params=()):
+        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+            rows = db.execute(sql, params).fetchall()
+        result = []
+        for (raw,) in rows:
+            try:
+                value = json.loads(raw)
+                if isinstance(value, dict):
+                    result.append(value)
+            except (TypeError, json.JSONDecodeError):
+                continue
+        return result
+
+    def load_active(self):
+        return self._read("SELECT payload FROM active_sessions")
+
+    def list_completed(self, limit: int = 100):
+        return self._read("SELECT payload FROM completed_sessions ORDER BY id DESC LIMIT ?", (max(1, min(int(limit), 500)),))
+
+
 class GameSessionTracker:
     """In-memory game session state machine; it never launches or terminates processes."""
-    def __init__(self):
+    def __init__(self, restored_active=None):
         self.active = {}
         self.completed = []
+        for item in restored_active or []:
+            if isinstance(item, dict) and item.get("session_id") and item.get("pid") and item.get("name"):
+                self.active[(int(item["pid"]), str(item["name"]))] = item
 
     def update(self, running_games: Any, cpu_percent: Optional[float] = None,
                memory_percent: Optional[float] = None, gpu: Optional[Dict[str, Any]] = None,
@@ -614,7 +657,7 @@ class GameSessionTracker:
         for key, game in detected.items():
             if key not in self.active:
                 self.active[key] = {
-                    "pid": game["pid"], "name": game["name"],
+                    "session_id": uuid.uuid4().hex, "pid": game["pid"], "name": game["name"],
                     "started_at": now.isoformat(), "samples": 0,
                     "cpu_percent_sum": 0.0, "memory_percent_sum": 0.0,
                     "gpu_samples": 0
