@@ -3,23 +3,26 @@
 V4 is developed on `feature/v4-professional`. The original Tkinter app
 remains intact as `windows_control_center.py`.
 
-## Foundation in this branch
-- Optional PySide6 desktop shell with Windows 11 Fluent-inspired styling.
-- Modular read-mostly services for hardware snapshots, network information,
-  maintenance recommendations, security status, app-settings backup,
-  allowlisted automation, game-session monitoring, and plugin manifest discovery.
-- Plugin manifests are read as data only; third-party code is not imported or executed.
-- Existing command catalog, favorites, custom commands, maintenance entry points,
-  diagnostics export and read-only process viewer remain available in the legacy app.
-- Unit tests cover service contracts and safe-input boundaries.
+## Implemented in this development branch
+- Optional PySide6 Fluent-inspired desktop shell with 11 navigation pages.
+- Live CPU, memory, system disk and network counters when psutil is available.
+- Optional NVIDIA telemetry through `nvidia-smi`; Windows PhysicalDisk health query.
+- Network adapter inventory and validated ping input.
+- Read-only temporary-folder preview; no automatic deletion.
+- Read-only Defender/firewall status, common Run-key inventory and Authenticode file check.
+- Fixed allowlist automation with workflow save/load/validation and explicit run confirmation.
+- Application settings ZIP backup and validated restore.
+- Plugin manifest validation and metadata-only install/uninstall; plugin code is never loaded.
+- Original V3 command center remains launchable and unchanged.
 
-## Deliberate limitations
-- GPU/CPU temperatures and SMART health require hardware-specific support.
-- Maintenance does not delete files or modify the registry.
-- Security pages do not disable Defender or Windows Firewall.
-- Game mode is monitoring-only.
-- Backup currently covers this application's settings file only.
-- Plugins are discovered but not loaded; a permissioned plugin API is a later milestone.
+## Safety and scope
+- Maintenance is preview-only; it does not delete files or modify the registry.
+- Security inventory is informational and does not certify a file as safe or malicious.
+- Plugins are metadata-only. This is not yet an executable plugin SDK or marketplace.
+- GPU telemetry currently targets NVIDIA; AMD/Intel support needs separate adapters.
+- PhysicalDisk health is whatever Windows Storage cmdlets expose; it is not a full SMART diagnostic.
+- Backup covers only this application's settings file.
+- Real Windows 10/11 desktop, hardware, and packaged-EXE validation remain required.
 
 ## Run
 Legacy UI (Python 3.9+):
