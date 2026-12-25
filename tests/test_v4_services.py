@@ -61,6 +61,14 @@ class V4ServiceTests(unittest.TestCase):
                 run.assert_called_once()
 
 
+
+    def test_thermal_snapshot_reports_unavailable_sensors_without_fake_values(self):
+        with patch.object(services, "psutil", None):
+            result = services.thermal_snapshot()
+        self.assertFalse(result["available"])
+        self.assertEqual(result["sensors"], [])
+        self.assertIsNone(result["cpu_frequency_mhz"])
+
     def test_top_process_snapshot_is_bounded_and_read_only(self):
         result = services.top_process_snapshot(3)
         self.assertIn("processes", result)
