@@ -1,0 +1,59 @@
+name: V4 Windows preview build
+
+on:
+  push:
+    branches: [feature/v4-professional]
+    paths:
+      - 'wsc/**'
+      - 'wsc_v4.py'
+      - 'windows_control_center.py'
+      - 'requirements*.txt'
+      - '.github/workflows/build-v4-preview.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-v4:
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+
+      - name: Install V4 dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt -r requirements-ui.txt pyinstaller
+
+      - name: Compile source and tests
+        run: python -m compileall -q wsc wsc_v4.py windows_control_center.py tests
+
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+      - name: Build V4 standalone executable
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed --name WindowsSuperControlCenterV4 --add-data "windows_control_center.py;." wsc_v4.py
+
+      - name: Verify build output and checksum
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'dist/WindowsSuperControlCenterV4.exe')) { throw 'V4 executable was not produced.' }
+          $hash = (Get-FileHash 'dist/WindowsSuperControlCenterV4.exe' -Algorithm SHA256).Hash.ToLower()
+          "$hash  WindowsSuperControlCenterV4.exe" | Set-Content 'dist/SHA256SUMS-V4.txt' -Encoding ascii
+
+      - name: Upload unsigned V4 preview artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: WindowsSuperControlCenterV4-preview-Windows-x64
+          path: |
+            dist/WindowsSuperControlCenterV4.exe
+            dist/SHA256SUMS-V4.txt
+          if-no-files-found: error
+          retention-days: 14
