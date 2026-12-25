@@ -250,17 +250,9 @@ class MainWindow(QMainWindow):
             if key in self.hardware_labels:
                 self.hardware_labels[key].value.setText(value)
                 self.hardware_labels[key].detail.setText(detail)
-        if "gpu" in self.hardware_labels:
-            gpu = services.gpu_snapshot()
-            self.hardware_labels["gpu"].value.setText("可用" if gpu.get("available") else "不可用")
-            self.hardware_labels["gpu"].detail.setText(json.dumps(gpu.get("devices", gpu.get("note")), ensure_ascii=False))
         if hasattr(self, "game_cards"):
             self.game_cards["cpu"].value.setText(cpu)
             self.game_cards["memory"].value.setText(memory)
-            gpu_data = services.gpu_snapshot()
-            self.game_cards["gpu"].value.setText("可用" if gpu_data.get("available") else "不可用")
-            self.game_cards["gpu"].detail.setText(
-                json.dumps(gpu_data.get("devices", gpu_data.get("note")), ensure_ascii=False))
 
 
     def refresh_hardware_details(self):
