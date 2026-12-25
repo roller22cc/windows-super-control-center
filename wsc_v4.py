@@ -9,7 +9,7 @@ try:
     from PySide6.QtWidgets import (
         QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
         QMainWindow, QMessageBox, QPushButton, QStackedWidget, QVBoxLayout,
-        QWidget, QFileDialog, QLineEdit, QTextEdit, QTableWidget,
+        QWidget, QFileDialog, QLineEdit, QTextEdit, QTableWidget, QScrollArea, QSizePolicy,
         QTableWidgetItem, QHeaderView, QComboBox, QDateTimeEdit, QCheckBox, QListWidgetItem
     )
 except ImportError as exc:
@@ -53,8 +53,12 @@ class Card(QFrame):
         super().__init__()
         self.setObjectName("Card")
         box = QVBoxLayout(self)
+        box.setContentsMargins(14, 12, 14, 12)
+        box.setSpacing(5)
         label = QLabel(title); label.setObjectName("Muted")
         self.value = QLabel(value); self.value.setObjectName("Metric")
+        self.value.setMinimumHeight(34)
+        self.value.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.detail = QLabel(detail); self.detail.setObjectName("Muted")
         self.detail.setWordWrap(True)
         box.addWidget(label); box.addWidget(self.value); box.addWidget(self.detail)
@@ -220,11 +224,22 @@ class MainWindow(QMainWindow):
             app.setStyleSheet(DARK_STYLE if theme == "dark" else STYLE)
 
     def _new_page(self, description: str = ""):
-        page = QWidget(); layout = QVBoxLayout(page); layout.setSpacing(12)
+        # Keep all page content reachable on short displays and high-DPI screens.
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        page = QWidget()
+        page.setMinimumWidth(0)
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(4, 4, 12, 12)
+        layout.setSpacing(12)
         if description:
             note = QLabel(description); note.setObjectName("Muted"); note.setWordWrap(True)
             layout.addWidget(note)
-        self.stack.addWidget(page)
+        scroll.setWidget(page)
+        self.stack.addWidget(scroll)
         return page, layout
 
     def _build_pages(self):
@@ -260,7 +275,10 @@ class MainWindow(QMainWindow):
         self.gpu_table = QTableWidget(0, 8)
         self.gpu_table.setHorizontalHeaderLabels(["GPU / 厂商", "利用率 %", "显存已用 MB", "显存总量 MB", "温度 °C", "功耗 W", "核心 MHz", "显存 MHz"])
         self.gpu_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.gpu_table.setMinimumHeight(110)
         self.gpu_table.setMaximumHeight(210)
+        self.gpu_table.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+        self.gpu_table.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         layout.addWidget(QLabel("统一 GPU 遥测"))
         layout.addWidget(self.gpu_table)
         self.gpu_history_device = QComboBox()
