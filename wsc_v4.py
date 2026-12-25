@@ -136,6 +136,8 @@ class MainWindow(QMainWindow):
         self._last_network_sample = None
         self._network_history = []
         self._resource_history = []
+        self._game_tracker = services.GameSessionTracker()
+        self._last_game_detection = {"available": False, "running_games": []}
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
         outer.addLayout(content,1)
         self._build_pages()
@@ -279,6 +281,13 @@ class MainWindow(QMainWindow):
         self.game_detection_label = QLabel("游戏检测：等待扫描")
         self.game_detection_label.setObjectName("Muted")
         layout.addWidget(self.game_detection_label)
+        self.game_session_status = QLabel("游戏会话：尚未检测到运行中的游戏")
+        self.game_session_status.setObjectName("Muted")
+        layout.addWidget(self.game_session_status)
+        self.game_session_history = QListWidget()
+        self.game_session_history.setMaximumHeight(150)
+        layout.addWidget(QLabel("最近结束的游戏会话（本次运行期间）"))
+        layout.addWidget(self.game_session_history)
         game_report_btn = QPushButton("导出游戏与性能报告")
         game_report_btn.clicked.connect(self.export_performance_report)
         layout.addWidget(game_report_btn)
@@ -374,15 +383,35 @@ class MainWindow(QMainWindow):
             if key in self.hardware_labels:
                 self.hardware_labels[key].value.setText(value)
                 self.hardware_labels[key].detail.setText(detail)
+        gpu = services.gpu_snapshot()
         if hasattr(self, "game_cards"):
             self.game_cards["cpu"].value.setText(cpu)
             self.game_cards["memory"].value.setText(memory)
-            gpu = services.gpu_snapshot()
             self.game_cards["gpu"].value.setText("已识别" if gpu.get("available") else "不可用")
             self.game_cards["gpu"].detail.setText(
                 ("实时遥测" if gpu.get("telemetry") else "仅适配器信息")
                 + " · " + str(gpu.get("provider", gpu.get("note", "")))
             )
+        detection = services.game_process_snapshot()
+        self._last_game_detection = detection
+        session_update = self._game_tracker.update(
+            detection.get("running_games", []), snap.cpu_percent, snap.memory_percent, gpu
+        )
+        if hasattr(self, "game_session_status"):
+            active = session_update["active"]
+            self.game_session_status.setText(
+                "游戏会话：" + ("、".join(item["name"] for item in active) if active else "当前无已识别游戏")
+                + f" · 已完成 {session_update['completed_count']} 次"
+            )
+        if hasattr(self, "game_session_history"):
+            for item in session_update["ended"]:
+                self.game_session_history.insertItem(
+                    0, f"{item['name']} · {item['samples']} 次采样 · "
+                    f"CPU 均值 {item['average_cpu_percent']:.1f}% · "
+                    f"内存均值 {item['average_memory_percent']:.1f}%"
+                )
+            while self.game_session_history.count() > 20:
+                self.game_session_history.takeItem(self.game_session_history.count() - 1)
 
 
     def refresh_hardware_details(self):
@@ -602,7 +631,7 @@ class MainWindow(QMainWindow):
         if not processes.get("available"):
             self.game_process_table.setRowCount(1)
             self.game_process_table.setItem(0, 0, QTableWidgetItem(processes.get("note", "不可用")))
-        detection = services.game_process_snapshot()
+        detection = self._last_game_detection
         games = detection.get("running_games", [])
         self.game_detection_label.setText(
             "正在运行：" + ("、".join(item["name"] for item in games) if games else "未识别到已知游戏")
@@ -617,6 +646,13 @@ class MainWindow(QMainWindow):
         try:
             saved = services.export_performance_report(
                 path, self._resource_history, self._network_history)
+            report_path = Path(saved)
+            payload = json.loads(report_path.read_text(encoding="utf-8"))
+            payload["game_sessions"] = {
+                "active": list(self._game_tracker.active.values()),
+                "completed": self._game_tracker.completed[-100:]
+            }
+            report_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             QMessageBox.information(self, "报告已导出", "性能报告已保存：\\n" + saved)
         except Exception as exc:
             QMessageBox.warning(self, "导出失败", str(exc))
