@@ -604,8 +604,8 @@ def game_process_snapshot() -> Dict[str, Any]:
                 name = str(info.get("name") or "").lower()
                 exe = str(info.get("exe") or "").lower()
                 label = _GAME_PROCESS_NAMES.get(name)
-                if not label and "\\\\steamapps\\\\common\\\\" in exe:
-                    folder = exe.split("\\\\steamapps\\\\common\\\\", 1)[1].split("\\\\", 1)[0]
+                if not label and "\\steamapps\\common\\" in exe:
+                    folder = exe.split("\\steamapps\\common\\", 1)[1].split("\\\\", 1)[0]
                     if folder and folder.lower() not in ("steamworks shared", "steam"):
                         label = folder.replace("_", " ")[:80] + " (Steam)"
                 if label and (info.get("pid"), label) not in seen:
