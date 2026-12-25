@@ -76,6 +76,25 @@ class V4ServiceTests(unittest.TestCase):
         self.assertIn("note", result)
 
 
+
+    def test_game_session_tracker_detects_start_and_end_and_averages(self):
+        tracker = services.GameSessionTracker()
+        start = datetime(2026, 1, 1, 10, 0, tzinfo=__import__("datetime").timezone.utc)
+        game = [{"pid": 123, "name": "Test Game"}]
+        first = tracker.update(game, 40, 50, now=start)
+        self.assertEqual(first["started"], ["Test Game"])
+        tracker.update(game, 60, 70, now=start + timedelta(seconds=3))
+        ended = tracker.update([], 0, 0, now=start + timedelta(seconds=6))
+        self.assertEqual(len(ended["ended"]), 1)
+        self.assertEqual(ended["ended"][0]["samples"], 2)
+        self.assertEqual(ended["ended"][0]["average_cpu_percent"], 50.0)
+        self.assertEqual(ended["ended"][0]["average_memory_percent"], 60.0)
+
+    def test_game_session_tracker_ignores_invalid_process_records(self):
+        tracker = services.GameSessionTracker()
+        result = tracker.update([{"pid": -1, "name": "Bad"}, None, {"pid": 2, "name": ""}])
+        self.assertEqual(result["active"], [])
+
     def test_game_process_snapshot_contract(self):
         with patch.object(services, "psutil", None):
             result = services.game_process_snapshot()
