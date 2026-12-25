@@ -176,10 +176,15 @@ class MainWindow(QMainWindow):
         layout.addWidget(btn); layout.addWidget(restore_btn); layout.addStretch()
 
         # 9 — Plugins
-        page, layout = self._new_page("只读取 plugins/*/plugin.json 清单。第三方插件代码不会被导入或执行。")
-        self.plugin_text = QTextEdit(); self.plugin_text.setReadOnly(True); layout.addWidget(self.plugin_text,1)
-        btn = QPushButton("扫描插件清单"); btn.clicked.connect(self.refresh_plugins)
-        layout.addWidget(btn)
+        page, layout = self._new_page("安装和卸载仅管理经过校验的 plugin.json 元数据。插件代码不会被导入或执行。")
+        self.plugin_list = QListWidget(); layout.addWidget(self.plugin_list,1)
+        self.plugin_text = QTextEdit(); self.plugin_text.setReadOnly(True); self.plugin_text.setMaximumHeight(110); layout.addWidget(self.plugin_text)
+        plugin_row = QHBoxLayout()
+        scan_btn = QPushButton("扫描"); scan_btn.clicked.connect(self.refresh_plugins)
+        install_btn = QPushButton("安装清单…"); install_btn.clicked.connect(self.install_plugin_dialog)
+        uninstall_btn = QPushButton("卸载选中"); uninstall_btn.clicked.connect(self.uninstall_plugin_selected)
+        plugin_row.addWidget(scan_btn); plugin_row.addWidget(install_btn); plugin_row.addWidget(uninstall_btn)
+        layout.addLayout(plugin_row)
 
         # 10 — System info
         page, layout = self._new_page("基础系统信息与应用运行环境。")
