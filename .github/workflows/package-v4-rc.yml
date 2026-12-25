@@ -10,6 +10,9 @@ on:
       - 'requirements*.txt'
       - 'README.md'
       - 'CHANGELOG.md'
+      - 'RELEASE_NOTES_V4.0.0.md'
+      - 'RELEASE_CHECKLIST_V4.0.0.md'
+      - 'CODE_SIGNING_POLICY.md'
       - 'LICENSE'
       - '.github/workflows/package-v4-rc.yml'
   workflow_dispatch:
@@ -47,6 +50,9 @@ jobs:
         run: |
           Copy-Item README.md dist/WindowsSuperControlCenterV4/README.md
           Copy-Item CHANGELOG.md dist/WindowsSuperControlCenterV4/CHANGELOG.md
+          Copy-Item RELEASE_NOTES_V4.0.0.md dist/WindowsSuperControlCenterV4/RELEASE_NOTES_V4.0.0.md
+          Copy-Item RELEASE_CHECKLIST_V4.0.0.md dist/WindowsSuperControlCenterV4/RELEASE_CHECKLIST_V4.0.0.md
+          Copy-Item CODE_SIGNING_POLICY.md dist/WindowsSuperControlCenterV4/CODE_SIGNING_POLICY.md
           Copy-Item LICENSE dist/WindowsSuperControlCenterV4/LICENSE
       - name: Create ZIP and SHA-256 manifest
         shell: pwsh
