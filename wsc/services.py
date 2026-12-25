@@ -1,6 +1,7 @@
 """Safe, read-mostly V4 service layer."""
 from __future__ import annotations
 import ipaddress, json, os, platform, re, socket, sqlite3, subprocess, tempfile, time, uuid, zipfile
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -598,12 +599,21 @@ class GameSessionStore:
     def __init__(self, db_path: Optional[Path] = None):
         self.db_path = Path(db_path or GAME_SESSIONS_DB)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+        with self._connection() as db:
             db.execute("CREATE TABLE IF NOT EXISTS active_sessions (session_id TEXT PRIMARY KEY, payload TEXT NOT NULL)")
             db.execute("CREATE TABLE IF NOT EXISTS completed_sessions (id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT UNIQUE NOT NULL, payload TEXT NOT NULL)")
 
+    @contextmanager
+    def _connection(self):
+        db = sqlite3.connect(str(self.db_path), timeout=5)
+        try:
+            yield db
+            db.commit()
+        finally:
+            db.close()
+
     def sync(self, active: Any, ended: Any) -> None:
-        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+        with self._connection() as db:
             for item in active if isinstance(active, list) else []:
                 if isinstance(item, dict) and item.get("session_id"):
                     db.execute("INSERT INTO active_sessions VALUES(?,?) ON CONFLICT(session_id) DO UPDATE SET payload=excluded.payload", (item["session_id"], json.dumps(item, ensure_ascii=False)))
@@ -613,7 +623,7 @@ class GameSessionStore:
                     db.execute("DELETE FROM active_sessions WHERE session_id=?", (item["session_id"],))
 
     def _read(self, sql: str, params=()):
-        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+        with self._connection() as db:
             rows = db.execute(sql, params).fetchall()
         result = []
         for (raw,) in rows:
@@ -639,7 +649,15 @@ class GameSessionTracker:
         self.completed = []
         for item in restored_active or []:
             if isinstance(item, dict) and item.get("session_id") and item.get("pid") and item.get("name"):
-                self.active[(int(item["pid"]), str(item["name"]))] = item
+                restored = dict(item)
+                restored.setdefault("cpu_percent_sum", 0.0)
+                restored.setdefault("memory_percent_sum", 0.0)
+                restored.setdefault("gpu_samples", 0)
+                restored.setdefault("game_cpu_percent_sum", 0.0)
+                restored.setdefault("game_memory_percent_sum", 0.0)
+                restored.setdefault("game_metric_samples", 0)
+                restored.setdefault("samples", 0)
+                self.active[(int(restored["pid"]), str(restored["name"]))] = restored
 
     def update(self, running_games: Any, cpu_percent: Optional[float] = None,
                memory_percent: Optional[float] = None, gpu: Optional[Dict[str, Any]] = None,
