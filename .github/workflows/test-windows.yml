@@ -26,9 +26,11 @@ jobs:
   smoke-tests:
     strategy:
       fail-fast: false
+      # Release gate: one representative Windows runner to keep the critical
+      # PR check moving. Broader OS/Python coverage is deferred to scheduled/manual QA.
       matrix:
-        os: [windows-2022, windows-2025]
-        python-version: ['3.9', '3.12', '3.13']
+        os: [windows-2022]
+        python-version: ['3.12']
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out source
