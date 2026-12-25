@@ -24,6 +24,7 @@ permissions:
 
 jobs:
   smoke-tests:
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       # Release gate: one representative Windows runner to keep the critical
@@ -61,4 +62,7 @@ jobs:
           python -c "from PySide6.QtWidgets import QApplication; from wsc_v4 import MainWindow; app=QApplication([]); window=MainWindow(); assert window.stack.count() == 11; window.close()"
 
       - name: Run smoke tests
-        run: python -m unittest discover -s tests -v
+        timeout-minutes: 8
+        env:
+          PYTHONUNBUFFERED: '1'
+        run: python -u -m unittest discover -s tests -v
