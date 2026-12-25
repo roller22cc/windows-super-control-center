@@ -114,6 +114,89 @@ def ping_host(host: str, count: int = 4) -> Dict[str, Any]:
                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return {"host": host, "output": (result.stdout or result.stderr).strip()}
 
+
+def maintenance_scan(max_items: int = 500) -> Dict[str, Any]:
+    """Inventory selected temporary folders; never deletes or modifies files."""
+    roots = []
+    if os.name == "nt":
+        for variable in ("TEMP", "TMP", "LOCALAPPDATA"):
+            value = os.getenv(variable)
+            if value:
+                candidate = Path(value) / ("Temp" if variable == "LOCALAPPDATA" else "")
+                if candidate.is_dir():
+                    roots.append(candidate)
+    else:
+        import tempfile as _tempfile
+        roots.append(Path(_tempfile.gettempdir()))
+    found = []
+    total = 0
+    for root in roots:
+        try:
+            resolved_root = root.resolve()
+            for item in resolved_root.iterdir():
+                try:
+                    if item.is_symlink() or not item.is_file():
+                        continue
+                    resolved = item.resolve()
+                    if resolved.parent != resolved_root:
+                        continue
+                    size = item.stat().st_size
+                    found.append({"name": item.name, "path": str(item), "size_bytes": size})
+                    total += size
+                    if len(found) >= max(1, min(int(max_items), 500)):
+                        break
+                except (OSError, PermissionError):
+                    continue
+        except (OSError, PermissionError):
+            continue
+    return {"mode": "preview-only", "files": found, "count": len(found),
+            "total_bytes": total, "note": "仅列出临时目录的普通文件；未删除、未修改任何文件。"}
+
+def startup_items_snapshot() -> Dict[str, Any]:
+    """Read common per-user and machine Run keys; no registry writes."""
+    if os.name != "nt":
+        return {"available": False, "items": [], "note": "启动项读取仅支持 Windows。"}
+    import winreg
+    locations = [
+        (winreg.HKEY_CURRENT_USER, r"Software\\Microsoft\\Windows\\CurrentVersion\\Run", "当前用户"),
+        (winreg.HKEY_LOCAL_MACHINE, r"Software\\Microsoft\\Windows\\CurrentVersion\\Run", "本机")
+    ]
+    items = []
+    for hive, key_path, scope in locations:
+        try:
+            with winreg.OpenKey(hive, key_path, 0, winreg.KEY_READ) as key:
+                index = 0
+                while True:
+                    try:
+                        name, value, _ = winreg.EnumValue(key, index)
+                        items.append({"name": name, "command": str(value), "scope": scope})
+                        index += 1
+                    except OSError:
+                        break
+        except OSError:
+            continue
+    return {"available": True, "items": items, "note": "只读枚举 Run 注册表项；不代表恶意软件判定。"}
+
+def verify_file_signature(file_path: str) -> Dict[str, Any]:
+    """Check Authenticode status of a selected local file using a fixed PowerShell script."""
+    target = Path(file_path).expanduser()
+    if not target.is_file():
+        raise FileNotFoundError("所选文件不存在。")
+    if os.name != "nt":
+        return {"available": False, "note": "数字签名检查仅支持 Windows。"}
+    env = os.environ.copy()
+    env["WSC_SIGNATURE_TARGET"] = str(target.resolve())
+    script = "$s=Get-AuthenticodeSignature -LiteralPath $env:WSC_SIGNATURE_TARGET; [pscustomobject]@{Status=[string]$s.Status;Signer=$(if($s.SignerCertificate){$s.SignerCertificate.Subject}else{''});Message=$s.StatusMessage}|ConvertTo-Json -Compress"
+    try:
+        result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True, text=True, timeout=15, check=False, env=env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if result.returncode != 0:
+            return {"available": False, "note": (result.stderr or "签名检查失败。").strip()}
+        return {"available": True, "result": json.loads(result.stdout)}
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as exc:
+        return {"available": False, "note": "签名检查不可用：" + str(exc)}
+
 def maintenance_recommendations() -> List[Dict[str, str]]:
     snap = hardware_snapshot(); items = []
     if snap.disk_percent is not None and snap.disk_percent >= 90: items.append({"level":"warning","title":"系统盘空间紧张","detail":"使用 Windows 存储设置检查项目；删除前逐项确认。"})
