@@ -76,7 +76,7 @@ class MainWindow(QMainWindow):
         self.nav = QListWidget(); self.nav.addItems(self.pages); self.nav.setCurrentRow(0)
         side.addWidget(self.nav,1)
         version = QLabel("V" + __version__ + " • 本地运行"); version.setObjectName("Muted")
-        side.addWidget(version); outer.addWidget(side)
+        side.addWidget(version); outer.addWidget(sidebar)
 
         content = QVBoxLayout()
         self.title = QLabel("系统概览"); self.title.setObjectName("PageTitle")
@@ -173,6 +173,13 @@ class MainWindow(QMainWindow):
         for label, handler in [("添加步骤",self.add_workflow_step),("移除选中",self.remove_workflow_step),("保存",self.save_workflow_dialog),("载入",self.load_workflow_dialog),("运行",self.run_workflow)]:
             button = QPushButton(label); button.clicked.connect(handler); workflow_row.addWidget(button)
         layout.addLayout(workflow_row)
+        self.workflow_log_text = QTextEdit(); self.workflow_log_text.setReadOnly(True)
+        self.workflow_log_text.setMaximumHeight(150)
+        layout.addWidget(QLabel("最近执行记录"))
+        layout.addWidget(self.workflow_log_text)
+        log_row = QHBoxLayout()
+        log_btn = QPushButton("刷新执行记录"); log_btn.clicked.connect(self.refresh_workflow_log)
+        log_row.addWidget(log_btn); layout.addLayout(log_row)
         for action, label in [
             ("open_task_manager","打开任务管理器"),
             ("open_device_manager","打开设备管理器"),
@@ -326,8 +333,30 @@ class MainWindow(QMainWindow):
         answer = QMessageBox.question(self, "确认运行工作流", "即将按顺序运行白名单操作：\\n" + "\\n".join(steps) + "\\n是否继续？")
         if answer != QMessageBox.StandardButton.Yes:
             return
-        results = [services.run_workflow_step(action_id) for action_id in steps]
+        results = []
+        for action_id in steps:
+            try:
+                results.append(services.run_workflow_step(action_id))
+            except Exception as exc:
+                results.append({"status": "error", "detail": str(exc)})
+        try:
+            services.record_workflow_run(steps, results)
+            self.refresh_workflow_log()
+        except Exception as exc:
+            QMessageBox.warning(self, "日志写入失败", str(exc))
         QMessageBox.information(self, "执行结果", json.dumps(results, ensure_ascii=False, indent=2))
+
+    def refresh_workflow_log(self):
+        records = services.read_workflow_log(30)
+        if not records:
+            self.workflow_log_text.setPlainText("暂无工作流执行记录。")
+            return
+        lines = []
+        for record in records:
+            lines.append(f"{record['timestamp']}  ·  {record['status']}  ·  {', '.join(record['steps'])}")
+            for result in record["results"]:
+                lines.append(f"  - {result['status']}: {result['detail']}")
+        self.workflow_log_text.setPlainText("\\n".join(lines))
 
     def restore_backup(self):
         path, _ = QFileDialog.getOpenFileName(self, "选择设置备份", "", "ZIP (*.zip)")
