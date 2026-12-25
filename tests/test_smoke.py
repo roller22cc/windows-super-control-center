@@ -23,6 +23,28 @@ class CommandCatalogTests(unittest.TestCase):
         for name in ("锁定电脑", "打开设置", "任务管理器", "文件资源管理器"):
             self.assertIn(name, names)
 
+    def test_launch_rejects_control_characters(self):
+        from unittest.mock import patch
+        import windows_control_center as module
+        instance = object.__new__(module.ControlCenter)
+        with patch.object(module.messagebox, "askyesno", return_value=True), \
+             patch.object(module.sys, "platform", "win32"), \
+             patch.object(module.os, "startfile") as startfile:
+            with self.assertRaises(ValueError):
+                instance.launch("taskmgr\\n& powershell")
+            startfile.assert_not_called()
+
+    def test_launch_never_invokes_cmd_interpreter(self):
+        from unittest.mock import patch
+        import windows_control_center as module
+        instance = object.__new__(module.ControlCenter)
+        with patch.object(module.messagebox, "askyesno", return_value=True), \
+             patch.object(module.sys, "platform", "win32"), \
+             patch.object(module.subprocess, "Popen") as popen:
+            instance.launch("taskmgr")
+            self.assertEqual(popen.call_args.args[0], ["taskmgr"])
+            self.assertFalse(popen.call_args.kwargs.get("shell", False))
+
 
 if __name__ == "__main__":
     unittest.main()
