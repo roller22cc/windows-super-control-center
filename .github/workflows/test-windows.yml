@@ -5,6 +5,9 @@ on:
     branches: [main]
     paths:
       - 'windows_control_center.py'
+      - 'wsc/**'
+      - 'wsc_v2.py'
+      - 'requirements-ui.txt'
       - 'requirements.txt'
       - 'tests/**'
       - '.github/workflows/test-windows.yml'
@@ -36,9 +39,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt
+          if (Test-Path requirements-ui.txt) { python -m pip install -r requirements-ui.txt }
 
       - name: Compile application
-        run: python -m compileall -q windows_control_center.py tests
+        run: python -m compileall -q windows_control_center.py wsc wsc_v2.py tests
 
       - name: Run smoke tests
         run: python -m unittest discover -s tests -v
