@@ -89,7 +89,11 @@ class V4ServiceTests(unittest.TestCase):
                  patch.object(services, "gpu_snapshot", return_value={"available": False}), \\
                  patch.object(services, "thermal_snapshot", return_value={"available": False}), \\
                  patch.object(services, "game_process_snapshot", return_value={"available": True, "running_games": []}):
-                hardware.return_value = type("Snapshot", (), {"platform":"Windows", "hostname":"test"})()
+                hardware.return_value = services.HardwareSnapshot(
+                    platform="Windows", hostname="test", cpu_percent=10.0, logical_cpus=4,
+                    memory_percent=20.0, memory_used_gb=2.0, memory_total_gb=8.0,
+                    disk_percent=30.0, disk_used_gb=30.0, disk_total_gb=100.0, note="test"
+                )
                 saved = services.export_performance_report(str(target), [[10, 20], ["bad", 2], [30, 40]], [[1, 2]])
             payload = json.loads(Path(saved).read_text(encoding="utf-8"))
             self.assertEqual(payload["schema_version"], 1)
