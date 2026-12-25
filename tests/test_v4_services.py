@@ -85,10 +85,10 @@ class V4ServiceTests(unittest.TestCase):
     def test_performance_report_exports_bounded_samples(self):
         with tempfile.TemporaryDirectory() as folder:
             target = Path(folder) / "performance.json"
-            with patch.object(services, "hardware_snapshot") as hardware, \\
-                 patch.object(services, "gpu_snapshot", return_value={"available": False}), \\
-                 patch.object(services, "thermal_snapshot", return_value={"available": False}), \\
-                 patch.object(services, "game_process_snapshot", return_value={"available": True, "running_games": []}):
+            with patch.object(services, "hardware_snapshot") as hardware:
+                with patch.object(services, "gpu_snapshot", return_value={"available": False}):
+                    with patch.object(services, "thermal_snapshot", return_value={"available": False}):
+                        with patch.object(services, "game_process_snapshot", return_value={"available": True, "running_games": []}):
                 hardware.return_value = services.HardwareSnapshot(
                     platform="Windows", hostname="test", cpu_percent=10.0, logical_cpus=4,
                     memory_percent=20.0, memory_used_gb=2.0, memory_total_gb=8.0,
