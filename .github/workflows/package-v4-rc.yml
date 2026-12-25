@@ -1,20 +1,6 @@
 name: V4 release-candidate package
 
 on:
-  push:
-    branches: [feature/v4-professional]
-    paths:
-      - 'wsc/**'
-      - 'wsc_v4.py'
-      - 'windows_control_center.py'
-      - 'requirements*.txt'
-      - 'README.md'
-      - 'CHANGELOG.md'
-      - 'RELEASE_NOTES_V4.0.0.md'
-      - 'RELEASE_CHECKLIST_V4.0.0.md'
-      - 'CODE_SIGNING_POLICY.md'
-      - 'LICENSE'
-      - '.github/workflows/package-v4-rc.yml'
   workflow_dispatch:
 
 concurrency:
