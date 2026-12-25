@@ -1,69 +1,66 @@
-# Windows 超级控制中心
+# Windows Super Control Center
 
-一个面向 Windows 10 / Windows 11 的轻量级桌面工具箱，使用 Python + Tkinter 构建。
+Windows 桌面控制与诊断工具。V4 专业版采用 Python + PySide6，提供 Windows 11 Fluent-inspired 桌面界面；原有 V3/Tkinter 入口继续保留，V4 不覆盖旧版启动入口。
 
-## 功能
+> V4 当前处于预览和回归测试阶段。功能分支和预览构建不代表正式稳定版；请从 GitHub Releases 获取正式发布版本。
 
-- **系统概览**：显示 Windows 版本、设备名称，以及 CPU、内存、系统盘和网络概况。
-- **指令中心**：按类别搜索 Windows 快捷键、`Win + R` 入口和常用 CMD 命令；支持收藏、自定义条目、复制和打开入口。
-- **维护与工具**：快速打开 Windows 更新、存储、启动应用、磁盘清理、设备管理器等系统页面。
-- **进程查看**：只读显示进程 PID、名称、内存占用和状态。
-- **诊断报告**：导出基础系统与资源信息为 TXT 文件。
-- **主题**：提供深浅主题切换。
+## V4 功能
 
-## 环境
+- **系统概览**：CPU、内存、磁盘、系统与网络摘要。
+- **硬件监控**：硬件清单、GPU 统一采集接口、可用的厂商遥测、GPU 历史采样与趋势。
+- **维护中心**：Windows 系统管理入口和只读诊断。
+- **网络诊断**：网络信息与连通性检查。
+- **自动化中心**：受允许列表约束的任务及计划操作。
+- **安全中心**：安全状态信息和安全确认机制。
+- **游戏中心**：已知游戏进程识别、游戏会话记录及 CPU/内存指标。
+- **备份中心**：应用配置备份与恢复。
+- **插件管理**：管理插件清单元数据；当前不会导入或执行第三方插件代码。
+- **报告中心**：导出 JSON 数据或自包含 HTML 性能报告，包含可用硬件、GPU、温度、网络与游戏会话摘要。
+
+GPU 数据取决于显卡、驱动和厂商工具。当前不能提供的指标会标记为不可用，不会以估算值冒充实时遥测。FPS/帧时间采集不属于当前已验证功能。
+
+## 环境要求
 
 - Windows 10 / Windows 11
-- Python 3.9 或更高版本
-- `tkinter`（通常随 Windows 官方 Python 安装包提供）
-- `psutil` 为可选依赖；安装后启用实时资源与进程信息
+- V4 图形界面：Python 3.10 或更高版本
+- 原版 V3/Tkinter 入口：Python 3.9 或更高版本
+- `psutil` 用于可选的资源和进程信息
+- `PySide6` 用于 V4 图形界面
 
-## 运行
+## 运行 V4 预览版
+
+```powershell
+python -m pip install -r requirements.txt
+python -m pip install -r requirements-ui.txt
+python wsc_v4.py
+```
+
+## 运行原版入口
 
 ```powershell
 python -m pip install -r requirements.txt
 python windows_control_center.py
 ```
 
-也可以双击 `start_windows_super_control_center.bat`。若不安装 `psutil`，指令库和系统入口仍可使用。
+也可以使用仓库中的批处理启动脚本启动原版应用。
 
-## 下载 Windows EXE
+## 安全边界
 
-从 [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases) 下载 Windows x64 版本。发布包包含 `SHA256SUMS.txt`，可在 PowerShell 中验证：
+- 进程及硬件页面以只读监控为主，不会自动结束进程。
+- 插件管理当前仅安装、读取和移除插件清单，不执行第三方插件代码。
+- 自动化操作由允许列表限制；不接受任意命令作为计划任务。
+- 不会自动删除用户文件、修改注册表或关闭 Windows 安全服务。
+- 报告不收集进程命令行、文件内容或用户文件路径。
+- 未配置有效 Authenticode 证书时，Windows EXE 保持未签名；SHA-256 校验和构建证明不等同于代码签名，也不会自动消除 SmartScreen 警告。
 
-```powershell
-Get-FileHash .\\WindowsControlCenter.exe -Algorithm SHA256
-```
+## 测试
 
-将显示的 SHA256 值与 `SHA256SUMS.txt` 中的值比较，必须完全一致。
+GitHub Actions 对 Windows Server 2022/2025 与 Python 3.9、3.12、3.13 执行编译和服务测试；支持的 Python 版本还会执行 V4 UI 启动检查。CI 通过不等同于在所有 Windows 10/11 设备、显卡驱动及安全软件组合上的实机验证。
 
-## Code signing policy
+## 发布与签名
 
-本项目的代码签名提供方、维护者角色、手动签名审批和隐私政策见 [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)。
-
-## 安全与签名说明
-
-- 发布工作流会运行 Python 依赖漏洞审计，并生成 SHA-256 校验文件和 GitHub 构建来源证明（provenance attestation）。
-- Authenticode 代码签名仅在仓库配置了 `WINDOWS_SIGNING_CERT_BASE64` 和 `WINDOWS_SIGNING_CERT_PASSWORD` 两个 Actions Secrets 后启用。
-- 未配置有效代码签名证书时，EXE 仍然是未签名程序，Windows SmartScreen 仍可能显示警告。SHA-256 和构建证明用于校验来源/完整性，不等同于代码签名，也不会自动消除 SmartScreen 警告。
-- 终端命令默认只复制，不由应用自动执行；打开系统入口前会显示确认提示。
-- 进程页为只读，不提供结束进程功能。
-- 不会自动删除文件、修改注册表或关闭 Windows 服务。
-- 自定义命令由用户自行提供；运行前务必确认命令内容和来源。
-- 不要关闭 Microsoft Defender 或其他安全软件来绕过 SmartScreen。
-
-## 打包为 EXE
-
-双击 `build_exe.bat`，脚本将安装 PyInstaller 并生成 `dist/WindowsControlCenter.exe`。
-
-## 配置
-
-收藏和自定义命令保存在 `%APPDATA%\\WindowsControlCenter\\settings.json`。
-
-## 测试与兼容性
-
-GitHub Actions 会在 Windows Server 2022/2025 环境中，对 Python 3.9、3.12 和 3.13 运行编译及冒烟测试。这些 CI 测试不能替代真实 Windows 10/11 桌面、不同硬件和安全软件环境下的实机测试。
+正式版本、安装包和校验文件将通过 GitHub Releases 发布。代码签名政策见 [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)。当前 V4 仍在预览阶段，未完成正式发布验收。
 
 ## 许可证
 
-本项目采用 [MIT License](LICENSE)。
+[MIT License](LICENSE)
