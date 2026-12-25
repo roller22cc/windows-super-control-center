@@ -442,6 +442,15 @@ def load_workflow(source: str) -> List[str]:
         raise ValueError("工作流格式或版本不受支持。")
     return validate_workflow_steps(payload.get("steps"))
 
+def _launch_elevated_device_manager() -> bool:
+    """Ask Windows for consent before launching the admin-only MMC snap-in."""
+    import ctypes
+    result = ctypes.windll.shell32.ShellExecuteW(
+        None, "runas", "mmc.exe", "devmgmt.msc", None, 1
+    )
+    return int(result) > 32
+
+
 def run_workflow_step(action_id: str) -> Dict[str, str]:
     """Launch one fixed, allowlisted Windows action without a command shell."""
     if action_id not in ALLOWED_WORKFLOWS:
@@ -449,8 +458,13 @@ def run_workflow_step(action_id: str) -> Dict[str, str]:
     if os.name != "nt":
         return {"status": "unsupported", "detail": "仅支持 Windows。"}
     try:
-        # MMC snap-ins are .msc documents, not PE executables. Launch them via mmc.exe.
-        subprocess.Popen(ALLOWED_WORKFLOWS[action_id], shell=False)
+        if action_id == "open_device_manager":
+            # Device Manager may require elevation. Trigger the standard Windows UAC
+            # consent prompt instead of failing with WinError 740.
+            if not _launch_elevated_device_manager():
+                return {"status": "error", "detail": "设备管理器启动被取消或被 Windows 拒绝；请在 UAC 提示中允许操作后重试。"}
+        else:
+            subprocess.Popen(ALLOWED_WORKFLOWS[action_id], shell=False)
         return {"status": "started", "detail": action_id}
     except OSError as exc:
         return {"status": "error", "detail": f"无法启动系统工具：{exc}"}
