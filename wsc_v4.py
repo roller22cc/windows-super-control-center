@@ -396,8 +396,11 @@ class MainWindow(QMainWindow):
             )
         detection = services.game_process_snapshot()
         self._last_game_detection = detection
+        game_metrics_data = services.game_process_metrics_snapshot(detection.get("running_games", []))
+        game_metrics = game_metrics_data.get("processes", [])
         session_update = self._game_tracker.update(
-            detection.get("running_games", []), snap.cpu_percent, snap.memory_percent, gpu
+            detection.get("running_games", []), snap.cpu_percent, snap.memory_percent, gpu,
+            game_metrics=game_metrics
         )
         self._game_store.sync(session_update["active"], session_update["ended"])
         if hasattr(self, "game_session_status"):
@@ -627,6 +630,20 @@ class MainWindow(QMainWindow):
         if not processes.get("available"):
             self.game_process_table.setRowCount(1)
             self.game_process_table.setItem(0, 0, QTableWidgetItem(processes.get("note", "不可用")))
+        game_metrics_data = services.game_process_metrics_snapshot(games)
+        metric_rows = game_metrics_data.get("processes", [])
+        self.game_process_table.setColumnCount(5)
+        self.game_process_table.setHorizontalHeaderLabels(["游戏进程", "PID", "CPU %", "内存 %", "内存 MB"])
+        self.game_process_table.setRowCount(len(metric_rows))
+        for row, item in enumerate(metric_rows):
+            self.game_process_table.setItem(row, 0, QTableWidgetItem(item["name"]))
+            self.game_process_table.setItem(row, 1, QTableWidgetItem(str(item["pid"])))
+            self.game_process_table.setItem(row, 2, QTableWidgetItem(f"{item['cpu_percent']:.1f}"))
+            self.game_process_table.setItem(row, 3, QTableWidgetItem(f"{item['memory_percent']:.1f}"))
+            self.game_process_table.setItem(row, 4, QTableWidgetItem(f"{item['memory_mb']:.1f}"))
+        if not metric_rows:
+            self.game_process_table.setRowCount(1)
+            self.game_process_table.setItem(0, 0, QTableWidgetItem(game_metrics_data.get("note", "暂无可读取的游戏进程指标")))
         detection = self._last_game_detection
         games = detection.get("running_games", [])
         self.game_detection_label.setText(
@@ -639,9 +656,9 @@ class MainWindow(QMainWindow):
             return
         self.game_session_history.clear()
         for item in self._game_store.list_completed(20):
-            label = "{} · {} · CPU 均值 {:.1f}% · 内存均值 {:.1f}%".format(
+            label = "{} · {} · 游戏 CPU 均值 {:.1f}% · 游戏内存均值 {:.1f}%".format(
                 item.get("name", "未知游戏"), item.get("started_at", ""),
-                item.get("average_cpu_percent", 0), item.get("average_memory_percent", 0))
+                item.get("average_game_cpu_percent", 0), item.get("average_game_memory_percent", 0))
             self.game_session_history.addItem(label)
 
     def export_performance_report(self):
