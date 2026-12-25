@@ -107,14 +107,14 @@ class V4ServiceTests(unittest.TestCase):
 
     def test_game_session_store_persists_active_and_completed_sessions(self):
         with tempfile.TemporaryDirectory() as folder:
-            store = services.GameSessionStore(Path(folder) / 'sessions.sqlite3')
-            active = {'session_id': 'session-1', 'pid': 123, 'name': 'Test Game', 'samples': 2}
+            store = services.GameSessionStore(Path(folder) / "sessions.sqlite3")
+            active = {"session_id": "session-1", "pid": 123, "name": "Test Game", "samples": 2}
             store.sync([active], [])
-            self.assertEqual(store.load_active()[0]['session_id'], 'session-1')
-            completed = dict(active, ended_at='2026-01-01T10:10:00+00:00', average_cpu_percent=25.0)
+            self.assertEqual(store.load_active()[0]["session_id"], "session-1")
+            completed = dict(active, ended_at="2026-01-01T10:10:00+00:00", average_cpu_percent=25.0)
             store.sync([], [completed])
             self.assertEqual(store.load_active(), [])
-            self.assertEqual(store.list_completed(10)[0]['name'], 'Test Game')
+            self.assertEqual(store.list_completed(10)[0]["name"], "Test Game")
             store.sync([], [completed])
             self.assertEqual(len(store.list_completed(10)), 1)
 
