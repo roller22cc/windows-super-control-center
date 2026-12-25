@@ -1,2 +1,2 @@
-"""Windows Super Control Center V2 services."""
-__version__ = "2.0.0"
+"""Windows Super Control Center V4 modular services."""
+__version__ = "4.0.0"
