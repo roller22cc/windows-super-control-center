@@ -58,6 +58,22 @@ class V4ServiceTests(unittest.TestCase):
     def test_maintenance_returns_guidance(self):
         self.assertTrue(services.maintenance_recommendations())
 
+    def test_workflow_run_history_round_trip_and_bounded_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder) / "workflow-log.jsonl"
+            with patch.object(services, "WORKFLOW_LOG_FILE", log):
+                record = services.record_workflow_run(
+                    ["open_task_manager"],
+                    [{"status": "started", "detail": "open_task_manager"}]
+                )
+                self.assertEqual(record["status"], "success")
+                self.assertEqual(len(services.read_workflow_log(1)), 1)
+                with log.open("a", encoding="utf-8") as stream:
+                    stream.write("not-json\\n")
+                self.assertEqual(len(services.read_workflow_log(10)), 1)
+                with self.assertRaises(ValueError):
+                    services.record_workflow_run(["open_task_manager"], [])
+
     def test_maintenance_scan_is_preview_only(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
