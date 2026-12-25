@@ -1,6 +1,6 @@
 """Safe, read-mostly V4 service layer."""
 from __future__ import annotations
-import ipaddress, json, os, platform, re, socket, sqlite3, subprocess, tempfile, time, uuid, zipfile
+import html, ipaddress, json, os, platform, re, socket, sqlite3, subprocess, tempfile, time, uuid, zipfile
 from contextlib import contextmanager
 from datetime import datetime, timedelta
 from dataclasses import asdict, dataclass
@@ -947,7 +947,22 @@ def export_performance_report(destination: str, cpu_memory_samples: Any = None,
     }
     target = Path(destination).expanduser()
     target.parent.mkdir(parents=True, exist_ok=True)
-    target.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+    serialized = json.dumps(report, ensure_ascii=False, indent=2)
+    if target.suffix.lower() in (".html", ".htm"):
+        safe_json = html.escape(serialized)
+        document = (
+            "<!doctype html><html lang=\"zh-CN\"><head><meta charset=\"utf-8\">"
+            "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+            "<title>Windows Super Control Center - 性能报告</title>"
+            "<style>body{max-width:1100px;margin:40px auto;padding:0 20px;background:#f5f7fb;color:#172033;font-family:Segoe UI,system-ui,sans-serif}"
+            "main{background:white;border:1px solid #dce3ed;border-radius:16px;padding:24px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#f1f4f8;padding:18px;border-radius:10px;font:13px/1.55 Consolas,monospace}"
+            "@media(prefers-color-scheme:dark){body{background:#111827;color:#e5e7eb}main{background:#1f2937;border-color:#374151}pre{background:#111827}}</style></head><body><main>"
+            "<h1>Windows Super Control Center</h1><p>性能诊断报告 · "
+            + html.escape(str(report["generated_at"])) + "</p><pre>" + safe_json + "</pre></main></body></html>"
+        )
+        target.write_text(document, encoding="utf-8")
+    else:
+        target.write_text(serialized, encoding="utf-8")
     return str(target)
 
 
