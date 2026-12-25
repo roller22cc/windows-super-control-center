@@ -9,6 +9,28 @@ class V4ServiceTests(unittest.TestCase):
     def test_hardware_snapshot_contract(self):
         item=services.hardware_snapshot()
         self.assertTrue(item.platform); self.assertTrue(item.hostname)
+    def test_gpu_telemetry_store_records_and_bounds_history(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = services.GpuTelemetryStore(Path(folder) / "gpu.sqlite3")
+            snapshot = {"provider": "NVIDIA", "devices": [{"name": "GPU Test",
+                "provider": "NVIDIA", "utilization_percent": 55.0, "memory_used_mb": 2048.0,
+                "memory_total_mb": 8192.0, "temperature_c": 65.0, "power_w": 120.0}]}
+            self.assertEqual(store.record(snapshot), 1)
+            rows = store.list_history("GPU Test", 10)
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["memory_percent"], 25.0)
+            self.assertEqual(rows[0]["temperature_c"], 65.0)
+            self.assertEqual(store.devices(), ["GPU Test"])
+
+    def test_gpu_telemetry_store_preserves_missing_metrics_as_null(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = services.GpuTelemetryStore(Path(folder) / "gpu.sqlite3")
+            store.record({"provider": "WMI", "devices": [{"name": "Intel GPU",
+                "utilization_percent": None, "temperature_c": None}]})
+            row = store.list_history("Intel GPU", 10)[0]
+            self.assertIsNone(row["utilization_percent"])
+            self.assertIsNone(row["temperature_c"])
+
     def test_gpu_metric_normalizer_handles_amd_metrics(self):
         raw = {"average_gfx_activity": 42, "vram_used": 2048, "vram_total": 8192,
                "edge_temperature": 63, "socket_power": 120}
