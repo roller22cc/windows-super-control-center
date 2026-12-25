@@ -30,7 +30,7 @@ class V4ServiceTests(unittest.TestCase):
         with patch.object(services.os, "name", "posix"):
             result = services.hardware_inventory_snapshot()
         self.assertFalse(result["available"])
-        self.assertIn("items", result)
+        self.assertIn("note", result)
 
     def test_scheduled_action_validation_and_persistence(self):
         from datetime import datetime, timedelta
