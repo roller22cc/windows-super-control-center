@@ -78,6 +78,26 @@ class V4ServiceTests(unittest.TestCase):
 
 
 
+    def test_game_session_store_persists_active_and_completed_sessions(self):
+        with tempfile.TemporaryDirectory() as folder:
+            store = services.GameSessionStore(Path(folder) / 'sessions.sqlite3')
+            active = {'session_id': 'session-1', 'pid': 123, 'name': 'Test Game', 'samples': 2}
+            store.sync([active], [])
+            self.assertEqual(store.load_active()[0]['session_id'], 'session-1')
+            completed = dict(active, ended_at='2026-01-01T10:10:00+00:00', average_cpu_percent=25.0)
+            store.sync([], [completed])
+            self.assertEqual(store.load_active(), [])
+            self.assertEqual(store.list_completed(10)[0]['name'], 'Test Game')
+            store.sync([], [completed])
+            self.assertEqual(len(store.list_completed(10)), 1)
+
+    def test_game_session_tracker_restores_active_session(self):
+        restored = {'session_id': 'resume-1', 'pid': 77, 'name': 'Persisted Game', 'samples': 4}
+        tracker = services.GameSessionTracker([restored])
+        result = tracker.update([{'pid': 77, 'name': 'Persisted Game'}], 20, 30)
+        self.assertEqual(result['started'], [])
+        self.assertEqual(result['active'][0]['session_id'], 'resume-1')
+
     def test_game_session_tracker_detects_start_and_end_and_averages(self):
         tracker = services.GameSessionTracker()
         start = datetime(2026, 1, 1, 10, 0, tzinfo=timezone.utc)
