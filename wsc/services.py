@@ -729,10 +729,19 @@ class GameSessionStore:
 
 class GpuTelemetryStore:
     """Bounded local history for real GPU telemetry; unavailable values remain NULL."""
+    @contextmanager
+    def _connection(self):
+        db = sqlite3.connect(str(self.db_path), timeout=5)
+        try:
+            yield db
+            db.commit()
+        finally:
+            db.close()
+
     def __init__(self, db_path: Optional[Path] = None):
         self.db_path = Path(db_path or GAME_SESSIONS_DB)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
-        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+        with self._connection() as db:
             db.execute("CREATE TABLE IF NOT EXISTS gpu_samples (id INTEGER PRIMARY KEY AUTOINCREMENT, sampled_at TEXT NOT NULL, device_name TEXT NOT NULL, provider TEXT NOT NULL, utilization_percent REAL, memory_percent REAL, temperature_c REAL, power_w REAL)")
             db.execute("CREATE INDEX IF NOT EXISTS idx_gpu_samples_device_id ON gpu_samples(device_name, id)")
 
@@ -757,19 +766,19 @@ class GpuTelemetryStore:
                          valid(device.get("power_w"))))
         if not rows:
             return 0
-        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+        with self._connection() as db:
             db.executemany("INSERT INTO gpu_samples(sampled_at,device_name,provider,utilization_percent,memory_percent,temperature_c,power_w) VALUES(?,?,?,?,?,?,?)", rows)
             db.execute("DELETE FROM gpu_samples WHERE id NOT IN (SELECT id FROM gpu_samples ORDER BY id DESC LIMIT 2000)")
         return len(rows)
 
     def list_history(self, device_name: str, limit: int = 60):
         limit = max(2, min(int(limit), 500))
-        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+        with self._connection() as db:
             rows = db.execute("SELECT sampled_at, utilization_percent, memory_percent, temperature_c, power_w FROM gpu_samples WHERE device_name=? ORDER BY id DESC LIMIT ?", (str(device_name)[:160], limit)).fetchall()
         return [{"sampled_at": row[0], "utilization_percent": row[1], "memory_percent": row[2], "temperature_c": row[3], "power_w": row[4]} for row in reversed(rows)]
 
     def devices(self):
-        with sqlite3.connect(str(self.db_path), timeout=5) as db:
+        with self._connection() as db:
             rows = db.execute("SELECT device_name, MAX(id) FROM gpu_samples GROUP BY device_name ORDER BY MAX(id) DESC").fetchall()
         return [row[0] for row in rows]
 
