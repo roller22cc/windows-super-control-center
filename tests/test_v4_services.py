@@ -205,7 +205,8 @@ class V4ServiceTests(unittest.TestCase):
             self.assertIn("<!doctype html>", content)
             self.assertIn("schema_version", content)
             self.assertIn("game_sessions", content)
-            self.assertIn("Test Game", content)
+            self.assertIn("completed", content)
+            self.assertNotIn("Test Game", content)
 
     def test_performance_report_exports_bounded_samples(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -227,6 +228,49 @@ class V4ServiceTests(unittest.TestCase):
 
     def test_network_snapshot_serializable(self):
         data=services.network_snapshot(); json.dumps(data); self.assertIn("hostname",data)
+    def test_device_manager_workflow_launches_msc_through_mmc(self):
+        with patch.object(services.os, "name", "nt"), patch.object(services.subprocess, "Popen") as popen:
+            result = services.run_workflow_step("open_device_manager")
+        self.assertEqual(result["status"], "started")
+        self.assertEqual(popen.call_args.args[0], ["mmc.exe", "devmgmt.msc"])
+        self.assertFalse(popen.call_args.kwargs.get("shell", True))
+
+    def test_workflow_launch_failure_is_reported_not_raised(self):
+        with patch.object(services.os, "name", "nt"), patch.object(services.subprocess, "Popen", side_effect=OSError("WinError 193")):
+            result = services.run_workflow_step("open_device_manager")
+        self.assertEqual(result["status"], "error")
+        self.assertIn("无法启动", result["detail"])
+
+    def test_system_report_redacts_local_identifiers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "system.json"
+            hardware = services.HardwareSnapshot(platform="Windows", hostname="PRIVATE-HOST",
+                cpu_percent=1.0, logical_cpus=4, memory_percent=2.0, memory_used_gb=1.0,
+                memory_total_gb=8.0, disk_percent=3.0, disk_used_gb=3.0, disk_total_gb=100.0, note="ok")
+            network = {"hostname":"PRIVATE-HOST","addresses":[{"adapter":"PRIVATE-ADAPTER","address":"192.168.1.25"}],
+                       "traffic":{"sent_bytes":10,"received_bytes":20}}
+            with patch.object(services, "hardware_snapshot", return_value=hardware), patch.object(services, "network_snapshot", return_value=network), patch.object(services, "maintenance_recommendations", return_value=[]), patch.object(services, "security_snapshot", return_value={}), patch.object(services, "gpu_snapshot", return_value={}), patch.object(services, "disk_health_snapshot", return_value={}):
+                services.export_system_report(str(target))
+            payload = json.loads(target.read_text(encoding="utf-8"))
+            serialized = json.dumps(payload)
+            self.assertNotIn("PRIVATE-HOST", serialized)
+            self.assertNotIn("PRIVATE-ADAPTER", serialized)
+            self.assertNotIn("192.168.1.25", serialized)
+            self.assertEqual(payload["network"]["traffic"]["sent_bytes"], 10)
+
+    def test_performance_report_redacts_hostname_and_game_process_identifiers(self):
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / "performance.json"
+            hardware = services.HardwareSnapshot(platform="Windows", hostname="PRIVATE-HOST",
+                cpu_percent=1.0, logical_cpus=4, memory_percent=2.0, memory_used_gb=1.0,
+                memory_total_gb=8.0, disk_percent=3.0, disk_used_gb=3.0, disk_total_gb=100.0, note="ok")
+            with patch.object(services, "hardware_snapshot", return_value=hardware), patch.object(services, "gpu_snapshot", return_value={"available":False}), patch.object(services, "thermal_snapshot", return_value={"available":False}), patch.object(services, "game_process_snapshot", return_value={"available":True,"running_games":[{"pid":1234,"name":"PRIVATE-GAME"}]}):
+                services.export_performance_report(str(target), [], [], {"active":[{"pid":1234,"name":"PRIVATE-GAME"}],"completed":[]})
+            serialized = target.read_text(encoding="utf-8")
+            self.assertNotIn("PRIVATE-HOST", serialized)
+            self.assertNotIn("PRIVATE-GAME", serialized)
+            self.assertNotIn("1234", serialized)
+
     def test_ping_rejects_option_injection_and_invalid_host(self):
         for host in ("-t","bad host","example.com;whoami","bad_host"):
             with self.subTest(host=host), self.assertRaises(ValueError): services.ping_host(host)

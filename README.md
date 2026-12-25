@@ -50,12 +50,12 @@ python windows_control_center.py
 - 插件管理当前仅安装、读取和移除插件清单，不执行第三方插件代码。
 - 自动化操作由允许列表限制；不接受任意命令作为计划任务。
 - 不会自动删除用户文件、修改注册表或关闭 Windows 安全服务。
-- 报告不收集进程命令行、文件内容或用户文件路径。
+- 报告默认省略主机名、本机 IP、网卡名称、游戏名称、PID、命令行和用户目录；仅保留必要的聚合性能指标。
 - 未配置有效 Authenticode 证书时，Windows EXE 保持未签名；SHA-256 校验和构建证明不等同于代码签名，也不会自动消除 SmartScreen 警告。
 
 ## 测试与安全自动化
 
-GitHub Actions 对 Windows Server 2022/2025 与 Python 3.9、3.12、3.13 执行编译和服务测试；支持的 Python 版本还会执行 V4 UI 启动检查。V4 预览构建和候选包会运行 pip-audit 依赖漏洞检查。CodeQL 会对 Python 代码执行定期和 PR 安全分析；Dependabot 每周检查 Python 与 GitHub Actions 依赖更新。
+GitHub Actions 对 Windows Server 2022 和 2025、Python 3.12 执行编译、V4 UI 启动和服务测试。该 CI 不替代 Windows 10/11 消费者设备实机验收。V4 预览构建和候选包会运行 pip-audit 依赖漏洞检查。CodeQL 会对 Python 代码执行定期和 PR 安全分析；Dependabot 每周检查 Python 与 GitHub Actions 依赖更新。
 
 CI 通过不等同于在所有 Windows 10/11 设备、显卡驱动及安全软件组合上的实机验证，也不等同于独立渗透测试或安全认证。安全问题报告方式见 [SECURITY.md](SECURITY.md)。
 
