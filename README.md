@@ -1,8 +1,58 @@
 # Windows Super Control Center
 
-Windows 桌面控制与诊断工具。V4 专业版采用 Python + PySide6，提供 Windows 11 Fluent-inspired 桌面界面；原有 V3/Tkinter 入口继续保留，V4 不覆盖旧版启动入口。
+**A desktop toolkit for Windows system monitoring, diagnostics, maintenance, and safe automation.**
 
-> V4 当前处于预览和回归测试阶段。功能分支和预览构建不代表正式稳定版；请从 GitHub Releases 获取正式发布版本。
+Windows Super Control Center is an MIT-licensed, open-source Windows desktop application. V4 uses Python + PySide6 and a Fluent-inspired interface. The legacy V3/Tkinter entry point remains available.
+
+> **Current release: [V4.0.0 RC1](https://github.com/roller22cc/windows-super-control-center/releases/tag/v4.0.0-rc.1).** This is a public release candidate for evaluation, not a final stable release. Please read the release notes and verify the published SHA-256 checksum before running the download.
+
+[**Download V4.0.0 RC1**](https://github.com/roller22cc/windows-super-control-center/releases/tag/v4.0.0-rc.1) · [Report a bug](https://github.com/roller22cc/windows-super-control-center/issues/new) · [Security policy](SECURITY.md)
+
+**English | [简体中文](#简体中文)**
+
+## Highlights
+
+- System overview and hardware monitoring.
+- Windows maintenance entry points and read-only diagnostics.
+- Network diagnostics and connectivity checks.
+- Allowlisted automation workflows.
+- Security status information and confirmation safeguards.
+- Game-session monitoring and aggregated CPU/memory metrics.
+- Configuration backup and restore.
+- Plugin manifest management (third-party plugin code is not executed).
+- Privacy-conscious JSON and self-contained HTML diagnostic reports.
+
+## Download
+
+Get the latest public build from [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases). For V4.0.0 RC1, download the Windows x64 ZIP and the accompanying `SHA256SUMS.txt` file. Verify the ZIP against the checksum before extracting it.
+
+**Security notice:** The current release candidate is not Authenticode-signed. SHA-256 verifies file integrity; it is not a digital signature and does not remove Windows SmartScreen warnings. Download only from this repository's Releases page.
+
+## 简体中文
+
+Windows Super Control Center 是一个基于 MIT 许可证开源的 Windows 桌面管理工具，提供系统监控、诊断、维护和安全自动化功能。V4 使用 Python + PySide6，保留原有 V3/Tkinter 启动入口。
+
+**当前公开版本：[V4.0.0 RC1](https://github.com/roller22cc/windows-super-control-center/releases/tag/v4.0.0-rc.1)。** 这是公开候选测试版，并非最终稳定版。下载前请阅读发布说明，并验证 SHA-256 校验值。
+
+[**下载 V4.0.0 RC1**](https://github.com/roller22cc/windows-super-control-center/releases/tag/v4.0.0-rc.1) · [提交问题](https://github.com/roller22cc/windows-super-control-center/issues/new) · [安全政策](SECURITY.md)
+
+### 主要功能
+
+- 系统概览与硬件监控。
+- Windows 维护入口与只读诊断。
+- 网络诊断与连通性检查。
+- 基于允许列表的自动化工作流。
+- 安全状态信息与操作确认机制。
+- 游戏会话监控及 CPU/内存聚合指标。
+- 配置备份与恢复。
+- 插件清单管理（当前不会执行第三方插件代码）。
+- 注重隐私的 JSON 与独立 HTML 诊断报告。
+
+### 下载与安全说明
+
+请从 [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases) 获取公开版本。V4.0.0 RC1 请下载 Windows x64 ZIP 和配套的 `SHA256SUMS.txt`，解压前先核对校验值。
+
+**安全提示：** 当前候选版本尚未完成 Authenticode 数字签名。SHA-256 只能验证文件完整性，不等同于数字签名，也不能消除 Windows SmartScreen 提示。请只从本仓库的 Releases 页面下载。
 
 ## V4 功能
 
