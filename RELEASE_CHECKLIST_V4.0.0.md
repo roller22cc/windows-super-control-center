@@ -4,8 +4,8 @@ This checklist is intentionally conservative. A green CI run alone is not suffic
 
 ## Repository and CI
 
-- [ ] Review PR #2 and confirm its final diff.
-- [ ] Latest Windows compatibility workflow succeeds on the exact release commit.
+- [ ] Review the release-fix PR and confirm its final diff.
+- [ ] Latest Windows compatibility workflow succeeds on the exact release commit on Windows Server 2022 and 2025.
 - [ ] Latest V4 package workflow succeeds on the exact release commit.
 - [ ] Downloaded artifact opens and extracts without errors.
 - [ ] SHA-256 manifest matches the downloaded ZIP.
