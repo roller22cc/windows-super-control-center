@@ -1,14 +1,6 @@
 name: V4 Windows preview build
 
 on:
-  push:
-    branches: [feature/v4-professional]
-    paths:
-      - 'wsc/**'
-      - 'wsc_v4.py'
-      - 'windows_control_center.py'
-      - 'requirements*.txt'
-      - '.github/workflows/build-v4-preview.yml'
   workflow_dispatch:
 
 concurrency:
