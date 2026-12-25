@@ -20,40 +20,24 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v5
-
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
           python-version: '3.12'
-
-      - name: Install V4 dependencies
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements.txt -r requirements-ui.txt pyinstaller
-
-      - name: Compile source and tests
-        run: python -m compileall -q wsc wsc_v4.py windows_control_center.py tests
-
-      - name: Run unit tests
-        run: python -m unittest discover -s tests -v
-
-      - name: Build V4 standalone executable
+      - name: Compile and test
         run: |
-          python -m PyInstaller --noconfirm --clean --onefile --windowed --name WindowsSuperControlCenterV4 --add-data "windows_control_center.py;." wsc_v4.py
-
-      - name: Verify build output and checksum
-        shell: pwsh
-        run: |
-          if (-not (Test-Path 'dist/WindowsSuperControlCenterV4.exe')) { throw 'V4 executable was not produced.' }
-          $hash = (Get-FileHash 'dist/WindowsSuperControlCenterV4.exe' -Algorithm SHA256).Hash.ToLower()
-          "$hash  WindowsSuperControlCenterV4.exe" | Set-Content 'dist/SHA256SUMS-V4.txt' -Encoding ascii
-
-      - name: Upload unsigned V4 preview artifact
+          python -m compileall -q windows_control_center.py wsc wsc_v4.py tests
+          python -m unittest discover -s tests -v
+      - name: Build V4 standalone preview
+        run: python -m PyInstaller --noconfirm --clean --windowed --name WindowsSuperControlCenterV4 --collect-all PySide6 wsc_v4.py
+      - name: Upload unsigned preview artifact
         uses: actions/upload-artifact@v5
         with:
-          name: WindowsSuperControlCenterV4-preview-Windows-x64
-          path: |
-            dist/WindowsSuperControlCenterV4.exe
-            dist/SHA256SUMS-V4.txt
+          name: WindowsSuperControlCenterV4-preview
+          path: dist/WindowsSuperControlCenterV4/
           if-no-files-found: error
           retention-days: 14
