@@ -137,6 +137,7 @@ class MainWindow(QMainWindow):
         self._network_history = []
         self._resource_history = []
         self._game_store = services.GameSessionStore()
+        self._gpu_store = services.GpuTelemetryStore()
         self._game_tracker = services.GameSessionTracker(self._game_store.load_active())
         self._last_game_detection = {"available": False, "running_games": []}
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
@@ -198,6 +199,16 @@ class MainWindow(QMainWindow):
         self.gpu_table.setMaximumHeight(210)
         layout.addWidget(QLabel("统一 GPU 遥测"))
         layout.addWidget(self.gpu_table)
+        self.gpu_history_device = QComboBox()
+        self.gpu_history_device.currentTextChanged.connect(self.refresh_gpu_history)
+        layout.addWidget(QLabel("GPU 历史曲线（最近采样）"))
+        layout.addWidget(self.gpu_history_device)
+        self.gpu_history_graph = TrafficGraph()
+        self.gpu_history_graph.set_legend("蓝色：GPU 温度 °C  ·  绿色：功耗 W（仅实际可用值）")
+        layout.addWidget(self.gpu_history_graph)
+        self.gpu_history_note = QLabel("尚无 GPU 遥测历史。")
+        self.gpu_history_note.setObjectName("Muted")
+        layout.addWidget(self.gpu_history_note)
         self.gpu_status_label = QLabel("GPU 遥测：等待采样…")
         self.gpu_status_label.setObjectName("Muted")
         layout.addWidget(self.gpu_status_label)
@@ -396,6 +407,8 @@ class MainWindow(QMainWindow):
                 self.hardware_labels[key].detail.setText(detail)
         gpu = services.gpu_snapshot()
         self.update_gpu_panel(gpu)
+        self._gpu_store.record(gpu)
+        self.refresh_gpu_history()
         if hasattr(self, "game_cards"):
             self.game_cards["cpu"].value.setText(cpu)
             self.game_cards["memory"].value.setText(memory)
@@ -423,6 +436,31 @@ class MainWindow(QMainWindow):
             self.load_game_session_history()
 
 
+    def refresh_gpu_history(self, device_name=None):
+        if not hasattr(self, "_gpu_store") or not hasattr(self, "gpu_history_graph"):
+            return
+        names = self._gpu_store.devices()
+        if hasattr(self, "gpu_history_device"):
+            current = device_name or self.gpu_history_device.currentText()
+            if names != [self.gpu_history_device.itemText(i) for i in range(self.gpu_history_device.count())]:
+                self.gpu_history_device.blockSignals(True)
+                self.gpu_history_device.clear()
+                self.gpu_history_device.addItems(names)
+                index = self.gpu_history_device.findText(current)
+                if index >= 0: self.gpu_history_device.setCurrentIndex(index)
+                self.gpu_history_device.blockSignals(False)
+            current = self.gpu_history_device.currentText()
+        else:
+            current = device_name or (names[0] if names else "")
+        history = self._gpu_store.list_history(current, 60) if current else []
+        samples = []
+        for item in history:
+            temperature = item.get("temperature_c")
+            power = item.get("power_w")
+            samples.append((float(temperature or 0), float(power or 0)))
+        self.gpu_history_graph.set_samples(samples)
+        available = sum(1 for item in history if item.get("temperature_c") is not None or item.get("power_w") is not None)
+        self.gpu_history_note.setText("{} · {} 条历史采样；缺失指标以空值存储，图表暂以 0 作为绘图占位。".format(current or "无设备", available))
     def update_gpu_panel(self, gpu):
         devices = gpu.get("devices", []) if isinstance(gpu, dict) else []
         if hasattr(self, "gpu_table"):
@@ -439,6 +477,7 @@ class MainWindow(QMainWindow):
     def refresh_hardware_details(self):
         gpu = services.gpu_snapshot()
         self.update_gpu_panel(gpu)
+        self.refresh_gpu_history()
         health = services.disk_health_snapshot()
         self.hardware_labels["gpu"].value.setText("已识别" if gpu.get("available") else "不可用")
         self.hardware_labels["gpu"].detail.setText(
