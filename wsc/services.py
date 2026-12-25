@@ -71,54 +71,139 @@ def hardware_inventory_snapshot() -> Dict[str, Any]:
     return result_data
 
 
+def _gpu_number(value: Any) -> Optional[float]:
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        match = re.search(r"-?\d+(?:\.\d+)?", value.replace(",", ""))
+        if match:
+            try:
+                return float(match.group(0))
+            except ValueError:
+                return None
+    return None
+
+
+def _flatten_gpu_payload(value: Any) -> Dict[str, Any]:
+    flattened = {}
+    if isinstance(value, dict):
+        for key, item in value.items():
+            normalized = re.sub(r"[^a-z0-9]", "", str(key).lower())
+            if not isinstance(item, (dict, list)):
+                flattened[normalized] = item
+            else:
+                flattened.update(_flatten_gpu_payload(item))
+    elif isinstance(value, list):
+        for item in value:
+            flattened.update(_flatten_gpu_payload(item))
+    return flattened
+
+
+def _normalize_gpu_metrics(name: str, raw: Dict[str, Any], provider: str) -> Dict[str, Any]:
+    data = _flatten_gpu_payload(raw)
+    def pick(*keys):
+        for key in keys:
+            value = data.get(re.sub(r"[^a-z0-9]", "", key.lower()))
+            number = _gpu_number(value)
+            if number is not None:
+                return round(number, 2)
+        return None
+    return {
+        "name": str(name or "Unknown GPU")[:160],
+        "utilization_percent": pick("utilization", "gpu_util", "gpu_usage", "gfx_activity", "gpu_busy"),
+        "memory_used_mb": pick("memory_used", "vram_used", "used_vram", "memory_used_mb"),
+        "memory_total_mb": pick("memory_total", "vram_total", "total_vram", "memory_total_mb"),
+        "temperature_c": pick("temperature", "temp", "edge_temperature", "gpu_temperature"),
+        "power_w": pick("power", "power_w", "socket_power", "board_power"),
+        "core_clock_mhz": pick("core_clock", "gfx_clock", "gpu_clock", "sclk"),
+        "memory_clock_mhz": pick("memory_clock", "mem_clock", "mclk"),
+        "provider": provider
+    }
+
+
 def gpu_snapshot() -> Dict[str, Any]:
-    """Read NVIDIA telemetry, then fall back to Windows adapter inventory."""
+    """Unified GPU inventory and best-effort telemetry across NVIDIA, AMD and Intel."""
     if os.name != "nt":
-        return {"available": False, "note": "GPU 遥测当前仅在 Windows 中启用。"}
+        return {"available": False, "telemetry": False, "devices": [],
+                "note": "GPU 厂商遥测当前仅在 Windows 中启用。"}
+    creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
         result = subprocess.run(
-            ["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu",
-             "--format=csv,noheader,nounits"],
-            capture_output=True, text=True, timeout=5, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            ["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,clocks.gr,clocks.mem",
+             "--format=csv,noheader,nounits"], capture_output=True, text=True,
+            timeout=5, check=False, creationflags=creationflags)
         if result.returncode == 0 and result.stdout.strip():
-            rows = []
+            devices = []
             for line in result.stdout.splitlines():
                 parts = [part.strip() for part in line.split(",")]
-                if len(parts) == 5:
-                    rows.append({"name": parts[0], "utilization_percent": parts[1],
-                                 "memory_used_mb": parts[2], "memory_total_mb": parts[3],
-                                 "temperature_c": parts[4]})
-            if rows:
-                return {"available": True, "provider": "NVIDIA", "telemetry": True, "devices": rows}
+                if len(parts) >= 5:
+                    raw = dict(zip(("name", "utilization", "memory_used", "memory_total",
+                                    "temperature", "power", "core_clock", "memory_clock"), parts))
+                    devices.append(_normalize_gpu_metrics(parts[0], raw, "NVIDIA"))
+            if devices:
+                return {"available": True, "telemetry": True, "provider": "NVIDIA",
+                        "devices": devices, "note": "NVIDIA 实时遥测已连接。"}
     except (OSError, subprocess.TimeoutExpired):
+        pass
+    try:
+        result = subprocess.run(["amd-smi", "metric", "--gpu", "all", "--json"],
+            capture_output=True, text=True, timeout=7, check=False, creationflags=creationflags)
+        if result.returncode == 0 and result.stdout.strip():
+            payload = json.loads(result.stdout)
+            items = payload if isinstance(payload, list) else (
+                payload.get("gpu_metrics", payload.get("gpus", [payload]))
+                if isinstance(payload, dict) else [])
+            devices = []
+            for index, item in enumerate(items):
+                if isinstance(item, dict):
+                    flat = _flatten_gpu_payload(item)
+                    name = next((str(v) for k, v in flat.items()
+                                 if k in ("name", "productname", "marketname")), f"AMD GPU {index}")
+                    devices.append(_normalize_gpu_metrics(name, item, "AMD SMI"))
+            if devices:
+                has_metrics = any(any(d.get(k) is not None for k in
+                    ("utilization_percent", "memory_used_mb", "temperature_c", "power_w"))
+                    for d in devices)
+                return {"available": True, "telemetry": has_metrics, "provider": "AMD SMI",
+                        "devices": devices,
+                        "note": "AMD SMI 数据已读取。" if has_metrics else "已读取 AMD SMI 设备信息，但未返回可用实时指标。"}
+    except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, TypeError):
         pass
     command = ("Get-CimInstance Win32_VideoController | Select-Object Name,AdapterRAM,"
                "DriverVersion,Status,PNPDeviceID | ConvertTo-Json -Compress")
     try:
         result = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
-            capture_output=True, text=True, timeout=10, check=False,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            capture_output=True, text=True, timeout=10, check=False, creationflags=creationflags)
         if result.returncode == 0 and result.stdout.strip():
             payload = json.loads(result.stdout)
-            devices = payload if isinstance(payload, list) else [payload]
-            rows = []
-            for item in devices:
+            items = payload if isinstance(payload, list) else [payload]
+            devices = []
+            for item in items:
                 if not isinstance(item, dict) or not item.get("Name"):
                     continue
                 ram = item.get("AdapterRAM")
-                rows.append({"name": str(item.get("Name", "")),
-                             "adapter_memory_bytes": ram if isinstance(ram, int) else None,
-                             "driver_version": str(item.get("DriverVersion", "")),
-                             "status": str(item.get("Status", "")),
-                             "pnp_device_id": str(item.get("PNPDeviceID", ""))[:200]})
-            if rows:
-                return {"available": True, "provider": "Windows WMI",
-                        "telemetry": False, "devices": rows,
-                        "note": "已识别 GPU 与驱动信息；实时占用率、温度和显存使用量需要厂商遥测接口。"}
+                name = str(item.get("Name", ""))[:160]
+                vendor = "AMD" if re.search(r"amd|radeon", name, re.I) else (
+                    "Intel" if re.search(r"intel|arc", name, re.I) else (
+                    "NVIDIA" if re.search(r"nvidia|geforce|quadro", name, re.I) else "Windows"))
+                devices.append({"name": name, "vendor": vendor,
+                    "adapter_memory_bytes": ram if isinstance(ram, int) else None,
+                    "driver_version": str(item.get("DriverVersion", "")),
+                    "status": str(item.get("Status", "")),
+                    "pnp_device_id": str(item.get("PNPDeviceID", ""))[:200],
+                    "utilization_percent": None, "memory_used_mb": None,
+                    "memory_total_mb": None, "temperature_c": None, "power_w": None,
+                    "core_clock_mhz": None, "memory_clock_mhz": None})
+            if devices:
+                return {"available": True, "telemetry": False, "provider": "Windows WMI",
+                        "devices": devices,
+                        "note": "已统一识别 NVIDIA / AMD / Intel 适配器；实时指标需对应厂商遥测工具。"}
     except (OSError, subprocess.TimeoutExpired, json.JSONDecodeError, TypeError):
         pass
-    return {"available": False, "telemetry": False, "note": "未检测到可读取的 GPU 适配器信息。"}
+    return {"available": False, "telemetry": False, "devices": [],
+            "note": "未检测到可读取的 GPU 适配器或厂商遥测工具。"}
+
+
 
 def disk_health_snapshot() -> Dict[str, Any]:
     """Query Windows physical-disk health metadata; never changes disk state."""
