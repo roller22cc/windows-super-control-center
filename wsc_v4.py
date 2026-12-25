@@ -314,9 +314,20 @@ class MainWindow(QMainWindow):
     def refresh_hardware_details(self):
         gpu = services.gpu_snapshot()
         health = services.disk_health_snapshot()
-        self.hardware_labels["gpu"].value.setText("可用" if gpu.get("available") else "不可用")
-        self.hardware_labels["gpu"].detail.setText(json.dumps(gpu.get("devices", gpu.get("note")), ensure_ascii=False))
-        self.disk_health_text.setPlainText("物理磁盘健康信息：\\n" + json.dumps(health.get("devices", health.get("note")), ensure_ascii=False, indent=2))
+        self.hardware_labels["gpu"].value.setText("已识别" if gpu.get("available") else "不可用")
+        self.hardware_labels["gpu"].detail.setText(
+            ("实时遥测" if gpu.get("telemetry") else "仅适配器信息")
+            + " · " + str(gpu.get("provider", gpu.get("note", "")))
+        )
+        self.disk_health_text.setPlainText(
+            "物理磁盘健康信息：\\n" +
+            json.dumps(health.get("devices", health.get("note")), ensure_ascii=False, indent=2)
+        )
+        self.refresh_hardware_inventory()
+
+    def refresh_hardware_inventory(self):
+        data = services.hardware_inventory_snapshot()
+        self.hardware_inventory_text.setPlainText(json.dumps(data, ensure_ascii=False, indent=2))
 
     def add_workflow_step(self):
         self.workflow_steps.addItem(self.workflow_actions.currentData())
@@ -379,6 +390,44 @@ class MainWindow(QMainWindow):
             for result in record["results"]:
                 lines.append(f"  - {result['status']}: {result['detail']}")
         self.workflow_log_text.setPlainText("\\n".join(lines))
+
+    def refresh_scheduled_actions(self):
+        self.schedule_list.clear()
+        for item in services.list_scheduled_actions():
+            status = "启用" if item["enabled"] else "已完成"
+            repeat = "每日" if item["repeat"] else "一次"
+            row = QListWidgetItem(f"{item['name']} · {item['run_at']} · {repeat} · {status}")
+            row.setData(Qt.ItemDataRole.UserRole, item["id"])
+            self.schedule_list.addItem(row)
+
+    def add_schedule_from_ui(self):
+        scheduled = self.schedule_time.dateTime().toPython().astimezone().isoformat()
+        try:
+            services.add_scheduled_action(self.schedule_name.text(),
+                self.schedule_action.currentData(), scheduled,
+                "daily" if self.schedule_daily.isChecked() else "once")
+            self.refresh_scheduled_actions()
+            QMessageBox.information(self, "计划已保存",
+                "计划任务已保存。仅在 V4 应用保持运行时触发，不会安装系统后台任务。")
+        except Exception as exc:
+            QMessageBox.warning(self, "计划无效", str(exc))
+
+    def remove_schedule_from_ui(self):
+        item = self.schedule_list.currentItem()
+        if item is None:
+            return
+        services.remove_scheduled_action(item.data(Qt.ItemDataRole.UserRole))
+        self.refresh_scheduled_actions()
+
+    def process_scheduled_actions(self):
+        try:
+            outcomes = services.run_due_scheduled_actions()
+            if outcomes:
+                self.refresh_scheduled_actions()
+                self.refresh_workflow_log()
+                self.statusBar().showMessage(f"已执行 {len(outcomes)} 个到期计划任务", 8000)
+        except Exception as exc:
+            self.statusBar().showMessage("计划任务检查失败：" + str(exc), 8000)
 
     def restore_backup(self):
         path, _ = QFileDialog.getOpenFileName(self, "选择设置备份", "", "ZIP (*.zip)")
