@@ -4,7 +4,7 @@ import json, sys, time
 from pathlib import Path
 
 try:
-    from PySide6.QtCore import QTimer, Qt
+    from PySide6.QtCore import QTimer, Qt\n    from PySide6.QtGui import QPainter, QPen, QColor
     from PySide6.QtWidgets import (
         QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
         QMainWindow, QMessageBox, QPushButton, QStackedWidget, QVBoxLayout,
@@ -58,6 +58,44 @@ class Card(QFrame):
         self.detail.setWordWrap(True)
         box.addWidget(label); box.addWidget(self.value); box.addWidget(self.detail)
 
+
+class TrafficGraph(QWidget):
+    """Small dependency-free upload/download history graph."""
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setMinimumHeight(150)
+        self.samples = []
+
+    def set_samples(self, samples):
+        self.samples = list(samples[-60:])
+        self.update()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        rect = self.rect().adjusted(12, 12, -12, -20)
+        painter.setPen(QPen(QColor("#9aa7b8"), 1))
+        painter.drawRoundedRect(rect, 8, 8)
+        if len(self.samples) < 2:
+            painter.setPen(QColor("#64748b"))
+            painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, "等待网络采样数据…")
+            return
+        maximum = max(1.0, max(max(pair) for pair in self.samples))
+        width = rect.width()
+        height = rect.height()
+        for index, color, key in [(0, "#2563eb", 0), (1, "#16a34a", 1)]:
+            points = []
+            for n, pair in enumerate(self.samples):
+                x = rect.left() + (n / max(1, len(self.samples)-1)) * width
+                y = rect.bottom() - (pair[key] / maximum) * (height - 12)
+                points.append((int(x), int(y)))
+            painter.setPen(QPen(QColor(color), 2))
+            for p1, p2 in zip(points, points[1:]):
+                painter.drawLine(p1[0], p1[1], p2[0], p2[1])
+        painter.setPen(QColor("#64748b"))
+        painter.drawText(14, self.height()-4, "蓝色：上传  ·  绿色：下载（KB/s）")
+
+
 class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -89,7 +127,7 @@ class MainWindow(QMainWindow):
         self.theme_selector.currentIndexChanged.connect(self.apply_theme)
         header.addWidget(self.theme_selector)
         content.addLayout(header)
-        self._last_network_sample = None
+        self._last_network_sample = None\n        self._network_history = []
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
         outer.addLayout(content,1)
         self._build_pages()
