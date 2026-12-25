@@ -136,11 +136,13 @@ class MainWindow(QMainWindow):
         self._last_network_sample = None
         self._network_history = []
         self._resource_history = []
-        self._game_tracker = services.GameSessionTracker()
+        self._game_store = services.GameSessionStore()
+        self._game_tracker = services.GameSessionTracker(self._game_store.load_active())
         self._last_game_detection = {"available": False, "running_games": []}
         self.stack = QStackedWidget(); content.addWidget(self.stack,1)
         outer.addLayout(content,1)
         self._build_pages()
+        self.load_game_session_history()
         self.nav.currentRowChanged.connect(self.change_page)
         self.timer = QTimer(self); self.timer.timeout.connect(self.refresh_live_data); self.timer.start(2500)
         self.scheduler_timer = QTimer(self); self.scheduler_timer.timeout.connect(self.process_scheduled_actions); self.scheduler_timer.start(15000)
@@ -397,21 +399,15 @@ class MainWindow(QMainWindow):
         session_update = self._game_tracker.update(
             detection.get("running_games", []), snap.cpu_percent, snap.memory_percent, gpu
         )
+        self._game_store.sync(session_update["active"], session_update["ended"])
         if hasattr(self, "game_session_status"):
             active = session_update["active"]
             self.game_session_status.setText(
                 "游戏会话：" + ("、".join(item["name"] for item in active) if active else "当前无已识别游戏")
                 + f" · 已完成 {session_update['completed_count']} 次"
             )
-        if hasattr(self, "game_session_history"):
-            for item in session_update["ended"]:
-                self.game_session_history.insertItem(
-                    0, f"{item['name']} · {item['samples']} 次采样 · "
-                    f"CPU 均值 {item['average_cpu_percent']:.1f}% · "
-                    f"内存均值 {item['average_memory_percent']:.1f}%"
-                )
-            while self.game_session_history.count() > 20:
-                self.game_session_history.takeItem(self.game_session_history.count() - 1)
+        if session_update["ended"]:
+            self.load_game_session_history()
 
 
     def refresh_hardware_details(self):
@@ -638,6 +634,16 @@ class MainWindow(QMainWindow):
             + " · " + detection.get("note", "")
         )
 
+    def load_game_session_history(self):
+        if not hasattr(self, "game_session_history"):
+            return
+        self.game_session_history.clear()
+        for item in self._game_store.list_completed(20):
+            label = "{} · {} · CPU 均值 {:.1f}% · 内存均值 {:.1f}%".format(
+                item.get("name", "未知游戏"), item.get("started_at", ""),
+                item.get("average_cpu_percent", 0), item.get("average_memory_percent", 0))
+            self.game_session_history.addItem(label)
+
     def export_performance_report(self):
         path, _ = QFileDialog.getSaveFileName(
             self, "导出性能报告", "WSC_Performance_Report.json", "JSON 文件 (*.json)")
@@ -650,7 +656,7 @@ class MainWindow(QMainWindow):
             payload = json.loads(report_path.read_text(encoding="utf-8"))
             payload["game_sessions"] = {
                 "active": list(self._game_tracker.active.values()),
-                "completed": self._game_tracker.completed[-100:]
+                "completed": self._game_store.list_completed(100)
             }
             report_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             QMessageBox.information(self, "报告已导出", "性能报告已保存：\\n" + saved)
