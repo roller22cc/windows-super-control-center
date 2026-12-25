@@ -228,16 +228,21 @@ class V4ServiceTests(unittest.TestCase):
 
     def test_network_snapshot_serializable(self):
         data=services.network_snapshot(); json.dumps(data); self.assertIn("hostname",data)
-    def test_device_manager_workflow_launches_msc_through_mmc(self):
-        with patch.object(services.os, "name", "nt"), patch.object(services.subprocess, "Popen") as popen:
+    def test_device_manager_workflow_requests_uac_elevation(self):
+        with patch.object(services.os, "name", "nt"), patch.object(services, "_launch_elevated_device_manager", return_value=True) as launch:
             result = services.run_workflow_step("open_device_manager")
         self.assertEqual(result["status"], "started")
-        self.assertEqual(popen.call_args.args[0], ["mmc.exe", "devmgmt.msc"])
-        self.assertFalse(popen.call_args.kwargs.get("shell", True))
+        launch.assert_called_once()
+
+    def test_device_manager_uac_cancel_is_reported_not_raised(self):
+        with patch.object(services.os, "name", "nt"), patch.object(services, "_launch_elevated_device_manager", return_value=False):
+            result = services.run_workflow_step("open_device_manager")
+        self.assertEqual(result["status"], "error")
+        self.assertIn("UAC", result["detail"])
 
     def test_workflow_launch_failure_is_reported_not_raised(self):
         with patch.object(services.os, "name", "nt"), patch.object(services.subprocess, "Popen", side_effect=OSError("WinError 193")):
-            result = services.run_workflow_step("open_device_manager")
+            result = services.run_workflow_step("open_task_manager")
         self.assertEqual(result["status"], "error")
         self.assertIn("无法启动", result["detail"])
 
