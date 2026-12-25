@@ -1,6 +1,6 @@
-"""Safe, read-mostly V2 service layer."""
+"""Safe, read-mostly V4 service layer."""
 from __future__ import annotations
-import json, os, platform, socket, subprocess, time, zipfile
+import ipaddress, json, os, platform, re, socket, subprocess, tempfile, time, zipfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -50,12 +50,24 @@ def network_snapshot() -> Dict[str, Any]:
     return data
 
 def ping_host(host: str, count: int = 4) -> Dict[str, Any]:
-    host = host.strip()
-    if not host or len(host) > 253 or any(ch.isspace() for ch in host) or any(ch in host for ch in "&|;<>$()"): raise ValueError("请输入有效主机名或 IP，且不要包含命令字符。")
+    """Ping a validated IP address or DNS hostname without invoking a shell."""
+    host = host.strip().rstrip(".")
+    if not host or len(host) > 253 or host.startswith("-"):
+        raise ValueError("请输入有效的 IP 地址或域名。")
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        labels = host.split(".")
+        valid = all(0 < len(label) <= 63 and re.fullmatch(
+            r"[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?", label) for label in labels)
+        if not valid:
+            raise ValueError("域名格式无效。")
     count = max(1, min(int(count), 10))
-    args = ["ping", "-n" if os.name == "nt" else "-c", str(count), host]
-    if os.name != "nt": return {"host": host, "output": "Ping 功能当前仅在 Windows 中启用。"}
-    result = subprocess.run(args, capture_output=True, text=True, timeout=15, check=False, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if os.name != "nt":
+        return {"host": host, "output": "Ping 功能当前仅在 Windows 中启用。"}
+    args = ["ping", "-n", str(count), host]
+    result = subprocess.run(args, capture_output=True, text=True, timeout=15, check=False,
+                            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return {"host": host, "output": (result.stdout or result.stderr).strip()}
 
 def maintenance_recommendations() -> List[Dict[str, str]]:
@@ -83,6 +95,38 @@ def backup_settings(destination: str) -> str:
         archive.write(str(SETTINGS_FILE), arcname="settings.json")
         archive.writestr("BACKUP-INFO.json", json.dumps({"scope":"应用设置文件","created_at":time.strftime("%Y-%m-%dT%H:%M:%S")}, ensure_ascii=False))
     return str(target)
+
+def restore_settings(archive_path: str) -> str:
+    """Restore only validated application settings from our backup ZIP."""
+    archive_file = Path(archive_path).expanduser()
+    if not archive_file.is_file():
+        raise FileNotFoundError("找不到备份文件。")
+    try:
+        with zipfile.ZipFile(str(archive_file), "r") as archive:
+            names = set(archive.namelist())
+            if "settings.json" not in names or "BACKUP-INFO.json" not in names:
+                raise ValueError("备份结构不正确。")
+            info = json.loads(archive.read("BACKUP-INFO.json").decode("utf-8"))
+            if info.get("scope") != "应用设置文件":
+                raise ValueError("备份来源或范围不受支持。")
+            item = archive.getinfo("settings.json")
+            if item.file_size > 5 * 1024 * 1024:
+                raise ValueError("设置备份超过 5 MB 安全限制。")
+            payload = json.loads(archive.read("settings.json").decode("utf-8"))
+            if not isinstance(payload, dict):
+                raise ValueError("设置文件格式无效。")
+    except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise ValueError("备份文件损坏或格式无效。") from exc
+    SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
+    fd, temporary = tempfile.mkstemp(prefix="wsc-settings-", suffix=".tmp", dir=str(SETTINGS_FILE.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(payload, stream, ensure_ascii=False, indent=2)
+        os.replace(temporary, SETTINGS_FILE)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+    return str(SETTINGS_FILE)
 
 ALLOWED_WORKFLOWS = {"open_task_manager":["taskmgr"], "open_device_manager":["devmgmt.msc"], "open_storage_settings":["explorer.exe","ms-settings:storagesense"], "open_windows_update":["explorer.exe","ms-settings:windowsupdate"]}
 def run_workflow_step(action_id: str) -> Dict[str, str]:
