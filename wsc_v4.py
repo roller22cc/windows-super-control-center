@@ -9,7 +9,7 @@ try:
         QApplication, QFrame, QGridLayout, QHBoxLayout, QLabel, QListWidget,
         QMainWindow, QMessageBox, QPushButton, QStackedWidget, QVBoxLayout,
         QWidget, QFileDialog, QLineEdit, QTextEdit, QTableWidget,
-        QTableWidgetItem, QHeaderView
+        QTableWidgetItem, QHeaderView, QComboBox
     )
 except ImportError as exc:
     raise SystemExit("V4 Fluent UI 需要 PySide6：python -m pip install -r requirements-ui.txt") from exc
@@ -102,10 +102,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(btn); layout.addStretch()
 
         # 2 — Hardware
-        page, layout = self._new_page("当前显示操作系统可读取的 CPU、内存和系统盘指标。GPU 温度、CPU 温度和 SMART 健康度尚未接入，不会伪造数据。")
+        page, layout = self._new_page("显示 CPU、内存、系统盘、可用 GPU 遥测和物理磁盘健康信息；无法读取时明确标记。")
         self.hardware_labels = {}
-        for key, title in [("cpu","处理器"),("memory","物理内存"),("disk","系统盘")]:
+        for key, title in [("cpu","处理器"),("memory","物理内存"),("disk","系统盘"),("gpu","GPU")]:
             card = Card(title); self.hardware_labels[key] = card; layout.addWidget(card)
+        self.disk_health_text = QTextEdit(); self.disk_health_text.setReadOnly(True); self.disk_health_text.setMaximumHeight(150); layout.addWidget(self.disk_health_text)
         layout.addStretch()
 
         # 3 — Maintenance
@@ -127,7 +128,17 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.ping_output)
 
         # 5 — Automation
-        page, layout = self._new_page("仅开放固定白名单中的系统入口；不会执行用户输入的任意命令。")
+        page, layout = self._new_page("固定白名单工作流编辑器：添加、保存、载入并运行系统入口动作。")
+        self.workflow_steps = QListWidget()
+        self.workflow_actions = QComboBox()
+        for label, action_id in [("打开任务管理器","open_task_manager"),("打开设备管理器","open_device_manager"),("打开存储设置","open_storage_settings"),("打开 Windows 更新","open_windows_update")]:
+            self.workflow_actions.addItem(label, action_id)
+        layout.addWidget(self.workflow_actions)
+        layout.addWidget(self.workflow_steps)
+        workflow_row = QHBoxLayout()
+        for label, handler in [("添加步骤",self.add_workflow_step),("移除选中",self.remove_workflow_step),("保存",self.save_workflow_dialog),("载入",self.load_workflow_dialog),("运行",self.run_workflow)]:
+            button = QPushButton(label); button.clicked.connect(handler); workflow_row.addWidget(button)
+        layout.addLayout(workflow_row)
         for action, label in [
             ("open_task_manager","打开任务管理器"),
             ("open_device_manager","打开设备管理器"),
@@ -154,9 +165,10 @@ class MainWindow(QMainWindow):
         layout.addLayout(grid); layout.addStretch()
 
         # 8 — Backup
-        page, layout = self._new_page("当前备份范围为本应用 settings.json，不包含个人文档、注册表或 Windows 系统文件。")
+        page, layout = self._new_page("仅备份本应用设置。恢复前校验备份结构和 JSON 内容。")
         btn = QPushButton("备份应用设置…"); btn.clicked.connect(self.backup)
-        layout.addWidget(btn); layout.addStretch()
+        restore_btn = QPushButton("从备份恢复设置…"); restore_btn.clicked.connect(self.restore_backup)
+        layout.addWidget(btn); layout.addWidget(restore_btn); layout.addStretch()
 
         # 9 — Plugins
         page, layout = self._new_page("只读取 plugins/*/plugin.json 清单。第三方插件代码不会被导入或执行。")
@@ -174,6 +186,7 @@ class MainWindow(QMainWindow):
         self.subtitle.setText("Windows 10/11 · 本地工具 · 默认只读")
         if index == 1: return
         if index == 3: self.refresh_maintenance()
+        elif index == 2: self.refresh_hardware_details()
         elif index == 4: self.refresh_network()
         elif index == 6: self.refresh_security()
         elif index == 7: self.refresh_game()
@@ -203,9 +216,73 @@ class MainWindow(QMainWindow):
             if key in self.hardware_labels:
                 self.hardware_labels[key].value.setText(value)
                 self.hardware_labels[key].detail.setText(detail)
+        if "gpu" in self.hardware_labels:
+            gpu = services.gpu_snapshot()
+            self.hardware_labels["gpu"].value.setText("可用" if gpu.get("available") else "不可用")
+            self.hardware_labels["gpu"].detail.setText(json.dumps(gpu.get("devices", gpu.get("note")), ensure_ascii=False))
         if hasattr(self, "game_cards"):
             self.game_cards["cpu"].value.setText(cpu)
             self.game_cards["memory"].value.setText(memory)
+
+
+    def refresh_hardware_details(self):
+        gpu = services.gpu_snapshot()
+        health = services.disk_health_snapshot()
+        self.hardware_labels["gpu"].value.setText("可用" if gpu.get("available") else "不可用")
+        self.hardware_labels["gpu"].detail.setText(json.dumps(gpu.get("devices", gpu.get("note")), ensure_ascii=False))
+        self.disk_health_text.setPlainText("物理磁盘健康信息：\\n" + json.dumps(health.get("devices", health.get("note")), ensure_ascii=False, indent=2))
+
+    def add_workflow_step(self):
+        self.workflow_steps.addItem(self.workflow_actions.currentData())
+
+    def remove_workflow_step(self):
+        row = self.workflow_steps.currentRow()
+        if row >= 0:
+            self.workflow_steps.takeItem(row)
+
+    def _workflow_values(self):
+        return [self.workflow_steps.item(i).text() for i in range(self.workflow_steps.count())]
+
+    def save_workflow_dialog(self):
+        path, _ = QFileDialog.getSaveFileName(self, "保存工作流", "wsc-workflow.json", "JSON (*.json)")
+        if path:
+            try:
+                QMessageBox.information(self, "工作流已保存", services.save_workflow(path, self._workflow_values()))
+            except Exception as exc:
+                QMessageBox.warning(self, "保存失败", str(exc))
+
+    def load_workflow_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(self, "载入工作流", "", "JSON (*.json)")
+        if path:
+            try:
+                self.workflow_steps.clear()
+                self.workflow_steps.addItems(services.load_workflow(path))
+            except Exception as exc:
+                QMessageBox.warning(self, "载入失败", str(exc))
+
+    def run_workflow(self):
+        try:
+            steps = services.validate_workflow_steps(self._workflow_values())
+        except Exception as exc:
+            QMessageBox.warning(self, "工作流无效", str(exc))
+            return
+        answer = QMessageBox.question(self, "确认运行工作流", "即将按顺序运行白名单操作：\\n" + "\\n".join(steps) + "\\n是否继续？")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        results = [services.run_workflow_step(action_id) for action_id in steps]
+        QMessageBox.information(self, "执行结果", json.dumps(results, ensure_ascii=False, indent=2))
+
+    def restore_backup(self):
+        path, _ = QFileDialog.getOpenFileName(self, "选择设置备份", "", "ZIP (*.zip)")
+        if not path:
+            return
+        answer = QMessageBox.question(self, "确认恢复设置", "这将覆盖当前应用 settings.json。是否继续？")
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            QMessageBox.information(self, "恢复完成", services.restore_settings(path))
+        except Exception as exc:
+            QMessageBox.warning(self, "恢复失败", str(exc))
 
     def refresh_maintenance(self):
         items = services.maintenance_recommendations()
