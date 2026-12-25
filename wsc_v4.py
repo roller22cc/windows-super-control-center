@@ -183,7 +183,7 @@ class MainWindow(QMainWindow):
         self._build_pages()
         self.load_game_session_history()
         self.nav.currentRowChanged.connect(self.change_page)
-        self.timer = QTimer(self); self.timer.timeout.connect(self.refresh_live_data); self.timer.start(2500)
+        self.timer = QTimer(self); self.timer.timeout.connect(self.refresh_live_data); self.timer.start(5000)
         self.scheduler_timer = QTimer(self); self.scheduler_timer.timeout.connect(self.process_scheduled_actions); self.scheduler_timer.start(15000)
         self.refresh_live_data()
 
@@ -749,6 +749,8 @@ class MainWindow(QMainWindow):
         if not processes.get("available"):
             self.game_process_table.setRowCount(1)
             self.game_process_table.setItem(0, 0, QTableWidgetItem(processes.get("note", "不可用")))
+        detection = self._last_game_detection
+        games = detection.get("running_games", [])
         game_metrics_data = services.game_process_metrics_snapshot(games)
         metric_rows = game_metrics_data.get("processes", [])
         self.game_process_table.setColumnCount(5)
@@ -763,8 +765,6 @@ class MainWindow(QMainWindow):
         if not metric_rows:
             self.game_process_table.setRowCount(1)
             self.game_process_table.setItem(0, 0, QTableWidgetItem(game_metrics_data.get("note", "暂无可读取的游戏进程指标")))
-        detection = self._last_game_detection
-        games = detection.get("running_games", [])
         self.game_detection_label.setText(
             "正在运行：" + ("、".join(item["name"] for item in games) if games else "未识别到已知游戏")
             + " · " + detection.get("note", "")
