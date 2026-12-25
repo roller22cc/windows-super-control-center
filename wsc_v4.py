@@ -66,6 +66,11 @@ class TrafficGraph(QWidget):
         super().__init__(parent)
         self.setMinimumHeight(150)
         self.samples = []
+        self.legend = "蓝色：上传  ·  绿色：下载（KB/s）"
+
+    def set_legend(self, legend):
+        self.legend = legend
+        self.update()
 
     def set_samples(self, samples):
         self.samples = list(samples[-60:])
@@ -94,7 +99,7 @@ class TrafficGraph(QWidget):
             for p1, p2 in zip(points, points[1:]):
                 painter.drawLine(p1[0], p1[1], p2[0], p2[1])
         painter.setPen(QColor("#64748b"))
-        painter.drawText(14, self.height()-4, "蓝色：上传  ·  绿色：下载（KB/s）")
+        painter.drawText(14, self.height()-4, self.legend)
 
 
 class MainWindow(QMainWindow):
@@ -163,6 +168,10 @@ class MainWindow(QMainWindow):
             card = Card(title); self.dashboard_cards[key] = card
             grid.addWidget(card, i//2, i%2)
         layout.addLayout(grid)
+        layout.addWidget(QLabel("系统性能历史（最近 60 次采样）"))
+        self.resource_graph = TrafficGraph()
+        self.resource_graph.set_legend("蓝色：CPU  ·  绿色：内存（%）")
+        layout.addWidget(self.resource_graph)
         self.dashboard_info = QLabel(); self.dashboard_info.setObjectName("Muted")
         layout.addWidget(self.dashboard_info); layout.addStretch()
 
@@ -195,6 +204,9 @@ class MainWindow(QMainWindow):
         page, layout = self._new_page("查看网卡地址、实时吞吐速率、累计流量并对指定主机执行 Ping。")
         self.network_rate_label = QLabel("实时速率：等待采样…"); self.network_rate_label.setObjectName("Muted")
         layout.addWidget(self.network_rate_label)
+        self.traffic_graph = TrafficGraph()
+        self.traffic_graph.set_legend("蓝色：上传  ·  绿色：下载（KB/s）")
+        layout.addWidget(self.traffic_graph)
         self.network_table = QTableWidget(0,2); self.network_table.setHorizontalHeaderLabels(["网络适配器","IP 地址"])
         self.network_table.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         layout.addWidget(self.network_table,1)
@@ -318,6 +330,10 @@ class MainWindow(QMainWindow):
                 "memory":(memory,mem_detail), "disk":(disk,disk_detail)}
         for key,(value,detail) in vals.items():
             card = self.dashboard_cards[key]; card.value.setText(value); card.detail.setText(detail)
+        if snap.cpu_percent is not None and snap.memory_percent is not None:
+            self._resource_history.append((float(snap.cpu_percent), float(snap.memory_percent)))
+            self._resource_history = self._resource_history[-60:]
+            self.resource_graph.set_samples(self._resource_history)
         network_data = services.network_snapshot()
         net = network_data.get("traffic") or {}
         sent = net.get("sent_bytes"); received = net.get("received_bytes")
@@ -334,6 +350,10 @@ class MainWindow(QMainWindow):
         if send_rate is not None and receive_rate is not None:
             self.dashboard_cards["network"].detail.setText(
                 f"↑ {send_rate/1024:.1f} KB/s · ↓ {receive_rate/1024:.1f} KB/s")
+            self._network_history.append((send_rate/1024, receive_rate/1024))
+            self._network_history = self._network_history[-60:]
+            if hasattr(self, "traffic_graph"):
+                self.traffic_graph.set_samples(self._network_history)
             if hasattr(self, "network_rate_label"):
                 self.network_rate_label.setText(
                     f"实时速率：上传 {send_rate/1024:.1f} KB/s  ·  下载 {receive_rate/1024:.1f} KB/s  ·  "
@@ -374,6 +394,7 @@ class MainWindow(QMainWindow):
 
     def refresh_hardware_inventory(self):
         data = services.hardware_inventory_snapshot()
+        data["performance_sensors"] = services.thermal_snapshot()
         self.hardware_inventory_text.setPlainText(json.dumps(data, ensure_ascii=False, indent=2))
 
     def add_workflow_step(self):
