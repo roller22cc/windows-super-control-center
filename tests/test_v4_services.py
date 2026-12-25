@@ -57,6 +57,28 @@ class V4ServiceTests(unittest.TestCase):
 
     def test_maintenance_returns_guidance(self):
         self.assertTrue(services.maintenance_recommendations())
+
+    def test_maintenance_scan_is_preview_only(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "preview.txt").write_text("safe preview", encoding="utf-8")
+            result = services.maintenance_scan()
+            self.assertEqual(result["mode"], "preview-only")
+            self.assertIn("未删除", result["note"])
+            self.assertTrue((root / "preview.txt").exists())
+
+    def test_signature_check_rejects_missing_file(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(FileNotFoundError):
+                services.verify_file_signature(str(Path(folder) / "missing.exe"))
+
+    def test_plugin_install_rejects_oversized_or_invalid_manifest(self):
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / "bad.json"
+            source.write_text(json.dumps({"id":"../escape","name":"Bad","version":"1"}), encoding="utf-8")
+            with patch.object(services, "APP_DIR", Path(folder) / "app"):
+                with self.assertRaises(ValueError):
+                    services.install_plugin_manifest(str(source))
     def test_backup_and_restore_round_trip(self):
         with tempfile.TemporaryDirectory() as folder:
             settings=Path(folder)/"settings.json"; settings.write_text(json.dumps({"favorites":["taskmgr"]}),encoding="utf-8")
