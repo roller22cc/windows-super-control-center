@@ -42,7 +42,7 @@ class V4ServiceTests(unittest.TestCase):
         payload = json.dumps({"Name": "Intel(R) UHD Graphics", "AdapterRAM": 1073741824,
                               "DriverVersion": "1.2.3", "Status": "OK", "PNPDeviceID": "PCI\\\\VEN_8086"})
         with patch.object(services.os, "name", "nt"), patch.object(
-            services.subprocess, "run", side_effect=[Result(1), Result(0, payload)]
+            services.subprocess, "run", side_effect=[Result(1), Result(1), Result(0, payload)]
         ):
             result = services.gpu_snapshot()
         self.assertTrue(result["available"])
