@@ -367,22 +367,31 @@ def backup_settings(destination: str) -> str:
     return str(target)
 
 def restore_settings(archive_path: str) -> str:
-    """Restore only validated application settings from our backup ZIP."""
+    """Restore only validated, size-bounded application settings from our backup ZIP."""
     archive_file = Path(archive_path).expanduser()
     if not archive_file.is_file():
         raise FileNotFoundError("找不到备份文件。")
+    # Bound both compressed input and every member read; do not trust ZIP metadata alone.
+    if archive_file.stat().st_size > 10 * 1024 * 1024:
+        raise ValueError("备份压缩文件超过 10 MB 安全限制。")
     try:
         with zipfile.ZipFile(str(archive_file), "r") as archive:
-            names = set(archive.namelist())
-            if "settings.json" not in names or "BACKUP-INFO.json" not in names:
-                raise ValueError("备份结构不正确。")
-            info = json.loads(archive.read("BACKUP-INFO.json").decode("utf-8"))
-            if info.get("scope") != "应用设置文件":
-                raise ValueError("备份来源或范围不受支持。")
+            entries = archive.infolist()
+            names = [entry.filename for entry in entries]
+            if len(names) != len(set(names)):
+                raise ValueError("备份包含重复文件名。")
+            if set(names) != {"settings.json", "BACKUP-INFO.json"}:
+                raise ValueError("备份结构不正确；仅允许设置文件和备份元数据。")
+            info_entry = archive.getinfo("BACKUP-INFO.json")
             item = archive.getinfo("settings.json")
+            if info_entry.file_size > 64 * 1024:
+                raise ValueError("备份元数据超过 64 KB 安全限制。")
             if item.file_size > 5 * 1024 * 1024:
                 raise ValueError("设置备份超过 5 MB 安全限制。")
-            payload = json.loads(archive.read("settings.json").decode("utf-8"))
+            info = json.loads(archive.read(info_entry).decode("utf-8"))
+            if not isinstance(info, dict) or info.get("scope") != "应用设置文件":
+                raise ValueError("备份来源或范围不受支持。")
+            payload = json.loads(archive.read(item).decode("utf-8"))
             if not isinstance(payload, dict):
                 raise ValueError("设置文件格式无效。")
     except (zipfile.BadZipFile, KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -1001,9 +1010,20 @@ def install_plugin_manifest(source: str) -> Dict[str, str]:
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise ValueError("插件清单不是有效 UTF-8 JSON。") from exc
     manifest = _validate_plugin_manifest(payload)
-    plugin_dir = APP_DIR / "plugins" / manifest["id"]
-    plugin_dir.mkdir(parents=True, exist_ok=True)
+    plugins_root = APP_DIR / "plugins"
+    if plugins_root.is_symlink():
+        raise ValueError("拒绝写入符号链接插件根目录。")
+    plugins_root.mkdir(parents=True, exist_ok=True)
+    root = plugins_root.resolve()
+    plugin_dir = plugins_root / manifest["id"]
+    if plugin_dir.is_symlink():
+        raise ValueError("拒绝写入符号链接插件目录。")
+    plugin_dir.mkdir(exist_ok=True)
+    if plugin_dir.resolve().parent != root:
+        raise ValueError("插件路径超出插件目录。")
     target = plugin_dir / "plugin.json"
+    if target.is_symlink():
+        raise ValueError("拒绝覆盖符号链接插件清单。")
     target.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     return {"id": manifest["id"], "name": manifest["name"], "status": "仅安装清单；未加载代码"}
 
@@ -1033,8 +1053,13 @@ def discover_plugins(plugin_dir: Optional[Path] = None) -> List[Dict[str, str]]:
     found = []
     if not directory.exists():
         return found
+    if directory.is_symlink():
+        return [{"id": "", "name": "plugins", "version": "?", "status": "拒绝扫描符号链接插件目录"}]
+    root = directory.resolve()
     for manifest_path in sorted(directory.glob("*/plugin.json")):
         try:
+            if manifest_path.parent.is_symlink() or manifest_path.parent.resolve().parent != root:
+                raise ValueError("插件目录为符号链接或路径超出插件根目录。")
             if manifest_path.is_symlink() or manifest_path.stat().st_size > 64 * 1024:
                 raise ValueError("清单文件无效或超过 64 KB。")
             payload = json.loads(manifest_path.read_text(encoding="utf-8"))
