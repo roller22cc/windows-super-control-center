@@ -67,7 +67,7 @@ jobs:
           "$hash  WindowsControlCenter.exe" | Set-Content 'dist/SHA256SUMS.txt' -Encoding ascii
 
       - name: Create build provenance attestation
-        uses: actions/attest-build-provenance@v2
+        uses: actions/attest-build-provenance@v4
         with:
           subject-path: dist/WindowsControlCenter.exe
 
