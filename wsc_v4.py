@@ -110,11 +110,13 @@ class MainWindow(QMainWindow):
         layout.addStretch()
 
         # 3 — Maintenance
-        page, layout = self._new_page("只提供状态检查和安全建议，不会自动删除文件、修改注册表或关闭系统服务。")
+        page, layout = self._new_page("扫描常见临时目录并展示可检查项目；当前只做预览，不会删除文件。")
         self.maintenance_text = QTextEdit(); self.maintenance_text.setReadOnly(True)
         layout.addWidget(self.maintenance_text,1)
-        btn = QPushButton("导出完整诊断报告"); btn.clicked.connect(self.export_report)
-        layout.addWidget(btn)
+        maintenance_row = QHBoxLayout()
+        scan_btn = QPushButton("扫描临时文件"); scan_btn.clicked.connect(self.scan_maintenance)
+        report_btn = QPushButton("导出完整诊断报告"); report_btn.clicked.connect(self.export_report)
+        maintenance_row.addWidget(scan_btn); maintenance_row.addWidget(report_btn); layout.addLayout(maintenance_row)
 
         # 4 — Network
         page, layout = self._new_page("查看网卡地址、累计流量并对指定主机执行 Ping。")
@@ -151,10 +153,13 @@ class MainWindow(QMainWindow):
         layout.addStretch()
 
         # 6 — Security
-        page, layout = self._new_page("只读检查 Microsoft Defender 与 Windows 防火墙状态。无法读取时会明确显示原因。")
+        page, layout = self._new_page("只读检查 Defender、防火墙、常见启动项，并可检查用户选择文件的 Authenticode 签名。")
         self.security_text = QTextEdit(); self.security_text.setReadOnly(True); layout.addWidget(self.security_text,1)
+        security_row = QHBoxLayout()
         btn = QPushButton("刷新安全状态"); btn.clicked.connect(self.refresh_security)
-        layout.addWidget(btn)
+        startup_btn = QPushButton("检查启动项"); startup_btn.clicked.connect(self.refresh_startup_items)
+        signature_btn = QPushButton("验证文件签名…"); signature_btn.clicked.connect(self.verify_signature_dialog)
+        security_row.addWidget(btn); security_row.addWidget(startup_btn); security_row.addWidget(signature_btn); layout.addLayout(security_row)
 
         # 7 — Game mode
         page, layout = self._new_page("游戏模式当前为监控模式，不会结束后台进程或更改电源计划。")
@@ -315,6 +320,22 @@ class MainWindow(QMainWindow):
     def refresh_security(self):
         data = services.security_snapshot()
         self.security_text.setPlainText(json.dumps(data,ensure_ascii=False,indent=2))
+
+    def refresh_startup_items(self):
+        data = services.startup_items_snapshot()
+        lines = [data.get("note", "")]
+        lines.extend(f"[{item['scope']}] {item['name']}\\n{item['command']}" for item in data.get("items", []))
+        self.security_text.setPlainText("\\n\\n".join(lines) if len(lines) > 1 else lines[0])
+
+    def verify_signature_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(self, "选择待验证文件", "", "可执行文件 (*.exe *.dll *.msi *.sys);;所有文件 (*.*)")
+        if not path:
+            return
+        try:
+            result = services.verify_file_signature(path)
+            self.security_text.setPlainText(json.dumps(result, ensure_ascii=False, indent=2))
+        except Exception as exc:
+            QMessageBox.warning(self, "签名检查失败", str(exc))
 
     def refresh_game(self):
         data = services.game_session_snapshot()
