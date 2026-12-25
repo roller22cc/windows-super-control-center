@@ -299,6 +299,22 @@ class MainWindow(QMainWindow):
         self.maintenance_text.setPlainText("\n\n".join(
             f"[{item['level'].upper()}] {item['title']}\n{item['detail']}" for item in items))
 
+    def scan_maintenance(self):
+        try:
+            result = services.maintenance_scan()
+            lines = [
+                f"扫描到 {result['count']} 个普通文件",
+                f"可检查总大小：{result['total_bytes'] / 1024 / 1024:.2f} MB",
+                result["note"], "", "文件预览："
+            ]
+            lines.extend(
+                f"{item['name']}  ·  {item['size_bytes']:,} bytes"
+                for item in result["files"]
+            )
+            self.maintenance_text.setPlainText("\\n".join(lines))
+        except Exception as exc:
+            QMessageBox.warning(self, "扫描失败", str(exc))
+
     def refresh_network(self):
         data = services.network_snapshot()
         rows = data.get("addresses", [])
