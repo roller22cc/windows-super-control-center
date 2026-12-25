@@ -643,7 +643,7 @@ class GameSessionTracker:
 
     def update(self, running_games: Any, cpu_percent: Optional[float] = None,
                memory_percent: Optional[float] = None, gpu: Optional[Dict[str, Any]] = None,
-               now: Optional[datetime] = None) -> Dict[str, Any]:
+               now: Optional[datetime] = None, game_metrics: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
         now = now or datetime.now().astimezone()
         detected = {}
         for game in running_games if isinstance(running_games, list) else []:
@@ -660,7 +660,8 @@ class GameSessionTracker:
                     "session_id": uuid.uuid4().hex, "pid": game["pid"], "name": game["name"],
                     "started_at": now.isoformat(), "samples": 0,
                     "cpu_percent_sum": 0.0, "memory_percent_sum": 0.0,
-                    "gpu_samples": 0
+                    "gpu_samples": 0, "game_cpu_percent_sum": 0.0,
+                    "game_memory_percent_sum": 0.0, "game_metric_samples": 0
                 }
                 started.append(game["name"])
             session = self.active[key]
@@ -671,6 +672,16 @@ class GameSessionTracker:
             session["samples"] += 1
             if isinstance(gpu, dict) and gpu.get("telemetry"):
                 session["gpu_samples"] += 1
+            metric = next((item for item in (game_metrics or [])
+                           if isinstance(item, dict) and item.get("pid") == game["pid"]), None)
+            if metric:
+                cpu_value = metric.get("cpu_percent")
+                memory_value = metric.get("memory_percent")
+                if isinstance(cpu_value, (int, float)) and 0 <= cpu_value <= 100:
+                    session["game_cpu_percent_sum"] += float(cpu_value)
+                if isinstance(memory_value, (int, float)) and 0 <= memory_value <= 100:
+                    session["game_memory_percent_sum"] += float(memory_value)
+                session["game_metric_samples"] += 1
         for key in list(self.active):
             if key not in detected:
                 session = self.active.pop(key)
@@ -678,6 +689,9 @@ class GameSessionTracker:
                 count = max(1, session["samples"])
                 session["average_cpu_percent"] = round(session["cpu_percent_sum"] / count, 2)
                 session["average_memory_percent"] = round(session["memory_percent_sum"] / count, 2)
+                metric_count = max(1, session.get("game_metric_samples", 0))
+                session["average_game_cpu_percent"] = round(session.get("game_cpu_percent_sum", 0.0) / metric_count, 2)
+                session["average_game_memory_percent"] = round(session.get("game_memory_percent_sum", 0.0) / metric_count, 2)
                 session["cpu_percent_sum"] = round(session["cpu_percent_sum"], 2)
                 session["memory_percent_sum"] = round(session["memory_percent_sum"], 2)
                 ended.append(session)
@@ -685,6 +699,34 @@ class GameSessionTracker:
         self.completed = self.completed[-100:]
         return {"active": list(self.active.values()), "started": started,
                 "ended": ended, "completed_count": len(self.completed)}
+
+
+def game_process_metrics_snapshot(running_games: Any) -> Dict[str, Any]:
+    """Read per-game process CPU and memory metrics without process control."""
+    if psutil is None:
+        return {"available": False, "processes": [], "note": "安装 psutil 后可读取游戏进程资源占用。"}
+    rows = []
+    cpu_count = max(1, psutil.cpu_count(logical=True) or 1)
+    for game in running_games if isinstance(running_games, list) else []:
+        if not isinstance(game, dict):
+            continue
+        pid = game.get("pid")
+        name = str(game.get("name") or "")[:100]
+        if not isinstance(pid, int) or pid <= 0 or not name:
+            continue
+        try:
+            proc = psutil.Process(pid)
+            cpu_raw = proc.cpu_percent(interval=None)
+            memory = proc.memory_info()
+            memory_percent = proc.memory_percent()
+            rows.append({"pid": pid, "name": name,
+                "cpu_percent": round(max(0.0, min(100.0, float(cpu_raw) / cpu_count)), 2),
+                "memory_percent": round(max(0.0, min(100.0, float(memory_percent))), 2),
+                "memory_mb": round(max(0, int(memory.rss)) / (1024 * 1024), 1)})
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, OSError, ValueError):
+            continue
+    return {"available": True, "processes": rows,
+            "note": "CPU 为整机逻辑处理器总量归一化占比；进程退出或权限不足时跳过。"}
 
 
 def game_process_snapshot() -> Dict[str, Any]:
