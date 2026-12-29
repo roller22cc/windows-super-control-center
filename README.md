@@ -55,6 +55,13 @@ Windows Super Control Center 是一个基于 MIT 许可证开源的 Windows 桌�
 **安全提示：** 当前候选版本尚未完成 Authenticode 数字签名。SHA-256 只能验证文件完整性，不等同于数字签名，也不能消除 Windows SmartScreen 提示。请只从本仓库的 Releases 页面下载。
 
 
+## Project documentation
+
+- [Architecture overview](ARCHITECTURE.md) — application entry points, service responsibilities, CI scope, and safety boundaries.
+- [V4 roadmap](README-V4-ROADMAP.md) — planned work and current project direction.
+- [Release checklist](RELEASE_CHECKLIST_V4.0.0.md) — evidence required before a stable V4 release.
+- [Code signing policy](CODE_SIGNING_POLICY.md) — signing status and release integrity expectations.
+
 ## Community and contributing
 
 We welcome bug reports, feature ideas, documentation improvements, and code contributions.
