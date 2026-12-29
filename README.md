@@ -10,9 +10,9 @@
 
 Windows Super Control Center is an MIT-licensed, open-source Windows desktop application. V4 uses Python + PySide6 and a Fluent-inspired interface. The legacy V3/Tkinter entry point remains available.
 
-> **Current release: [V4.0.0 RC1](https://github.com/roller22cc/windows-super-control-center/releases/tag/v4.0.0-rc.1).** This is a public release candidate for evaluation, not a final stable release. Please read the release notes and verify the published SHA-256 checksum before running the download.
+> **Current candidate: V4.0.0 RC2 (publication pending).** This is a public release candidate for evaluation, not a final stable release. Until the RC2 Release is published, candidate artifacts are available from the [GitHub Actions workflow runs](https://github.com/roller22cc/windows-super-control-center/actions/workflows/package-v4-rc.yml). Please read the release notes and verify the published SHA-256 checksum before running a download.
 
-[**Download V4.0.0 RC1**](https://github.com/roller22cc/windows-super-control-center/releases/tag/v4.0.0-rc.1) · [Report a bug](https://github.com/roller22cc/windows-super-control-center/issues/new) · [Security policy](SECURITY.md)
+[**View GitHub Releases**](https://github.com/roller22cc/windows-super-control-center/releases) · [**View RC build workflow**](https://github.com/roller22cc/windows-super-control-center/actions/workflows/package-v4-rc.yml) · [Report a bug](https://github.com/roller22cc/windows-super-control-center/issues/new) · [Security policy](SECURITY.md)
 
 **English | [简体中文](#简体中文)**
 
@@ -30,7 +30,7 @@ Windows Super Control Center is an MIT-licensed, open-source Windows desktop app
 
 ## Download
 
-Get the latest public build from [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases). For V4.0.0 RC1, download the Windows x64 ZIP and the accompanying `SHA256SUMS.txt` file. Verify the ZIP against the checksum before extracting it.
+Get the latest public build from [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases). For the current V4.0.0 RC2 candidate, download the Windows x64 ZIP and the accompanying `SHA256SUMS.txt` file. Verify the ZIP against the checksum before extracting it.
 
 **Security notice:** Windows binaries are currently published without Authenticode signatures by project policy. Windows may show SmartScreen or unknown-publisher warnings. SHA-256 helps verify file integrity against the published checksum, but does not authenticate the publisher or remove those warnings. Download only from this repository's Releases page.
 
@@ -38,9 +38,9 @@ Get the latest public build from [GitHub Releases](https://github.com/roller22cc
 
 Windows Super Control Center 是一个基于 MIT 许可证开源的 Windows 桌面管理工具，提供系统监控、诊断、维护和安全自动化功能。V4 使用 Python + PySide6，保留原有 V3/Tkinter 启动入口。
 
-**当前公开版本：[V4.0.0 RC1](https://github.com/roller22cc/windows-super-control-center/releases/tag/v4.0.0-rc.1)。** 这是公开候选测试版，并非最终稳定版。下载前请阅读发布说明，并验证 SHA-256 校验值。
+**当前候选版本：V4.0.0 RC2（正式发布页面尚待创建）。** 这是公开候选测试版，并非最终稳定版。在 RC2 Release 发布前，可从 [GitHub Actions 构建记录](https://github.com/roller22cc/windows-super-control-center/actions/workflows/package-v4-rc.yml)获取候选构建。下载前请阅读发布说明，并验证 SHA-256 校验值。
 
-[**下载 V4.0.0 RC1**](https://github.com/roller22cc/windows-super-control-center/releases/tag/v4.0.0-rc.1) · [提交问题](https://github.com/roller22cc/windows-super-control-center/issues/new) · [安全政策](SECURITY.md)
+[**查看 GitHub Releases**](https://github.com/roller22cc/windows-super-control-center/releases) · [**查看 RC 构建工作流**](https://github.com/roller22cc/windows-super-control-center/actions/workflows/package-v4-rc.yml) · [提交问题](https://github.com/roller22cc/windows-super-control-center/issues/new) · [安全政策](SECURITY.md)
 
 ### 主要功能
 
@@ -56,7 +56,7 @@ Windows Super Control Center 是一个基于 MIT 许可证开源的 Windows 桌�
 
 ### 下载与安全说明
 
-请从 [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases) 获取公开版本。V4.0.0 RC1 请下载 Windows x64 ZIP 和配套的 `SHA256SUMS.txt`，解压前先核对校验值。
+请从 [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases) 获取公开版本。V4.0.0 RC2 候选版请下载 Windows x64 ZIP 和配套的 `SHA256SUMS.txt`，解压前先核对校验值。
 
 **安全提示：** 根据项目当前发布政策，Windows 程序暂不提供 Authenticode 数字签名。Windows 可能显示 SmartScreen 或未知发布者警告。SHA-256 可用于核对文件是否与公布的校验值一致，但不能验证发布者身份，也不能消除这些警告。请只从本仓库的 Releases 页面下载。
 
