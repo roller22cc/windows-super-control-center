@@ -1,0 +1,68 @@
+name: Bug report
+description: Report a reproducible problem in Windows Super Control Center
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Search existing issues first. Do not include passwords, API keys, tokens, personal data, or unredacted diagnostic reports.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Describe the problem
+      description: A clear description of what happened.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open...
+        2. Select...
+        3. Observe...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: WSCC version
+      placeholder: e.g. V4.0.0 RC1
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version and build
+      placeholder: e.g. Windows 11 24H2
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version (if running from source)
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant error message or redacted logs
+      description: Remove usernames, local paths, IP addresses, device identifiers, tokens, and other private data.
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched for an existing report.
+          required: true
+        - label: I removed secrets and personal or machine-identifying information.
+          required: true
