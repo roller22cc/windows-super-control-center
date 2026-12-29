@@ -54,6 +54,19 @@ Windows Super Control Center 是一个基于 MIT 许可证开源的 Windows 桌�
 
 **安全提示：** 当前候选版本尚未完成 Authenticode 数字签名。SHA-256 只能验证文件完整性，不等同于数字签名，也不能消除 Windows SmartScreen 提示。请只从本仓库的 Releases 页面下载。
 
+
+## Community and contributing
+
+We welcome bug reports, feature ideas, documentation improvements, and code contributions.
+
+- [Contributing guide](CONTRIBUTING.md) — development setup, testing, and pull request expectations.
+- [Code of Conduct](CODE_OF_CONDUCT.md) — expectations for respectful participation.
+- [Support](SUPPORT.md) — where to ask questions and how to report problems.
+- [Security policy](SECURITY.md) — private vulnerability reporting guidance.
+
+Please use the issue forms to submit reproducible bug reports or feature requests. Do not post credentials, tokens, personal information, or unredacted diagnostic reports.
+
+
 ## V4 功能
 
 - **系统概览**：CPU、内存、磁盘、系统与网络摘要。
