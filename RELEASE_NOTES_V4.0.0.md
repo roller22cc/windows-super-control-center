@@ -1,6 +1,12 @@
-# Windows Super Control Center V4.0.0 — Release Candidate
+# Windows Super Control Center V4.0.0 RC2 — Release Candidate
 
-**Status:** Release candidate / preview. Not a final stable release.
+**Status:** RC2 release candidate / preview. Not a final stable release.
+
+## RC2 documentation and packaging updates
+
+- Clarifies that RC2 publication is pending until its GitHub Release is created.
+- Includes the project documentation referenced by the README in the standalone package.
+- Removes unnecessary disclosure of the maintainer's account security configuration.
 
 ## Highlights
 
