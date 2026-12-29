@@ -36,16 +36,34 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'V4 test suite failed; packaging stopped.' }
       - name: Build V4 desktop application
         run: python -m PyInstaller --noconfirm --clean --windowed --name WindowsSuperControlCenterV4 --collect-all PySide6 wsc_v4.py
+      - name: Verify V4 executable exists
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = 'dist/WindowsSuperControlCenterV4/WindowsSuperControlCenterV4.exe'
+          if (-not (Test-Path $exe -PathType Leaf)) {
+            throw "V4 executable was not created at expected path: $exe"
+          }
       - name: Build bundled legacy V3 command center
         run: python -m PyInstaller --noconfirm --clean --onefile --windowed --name WindowsControlCenterLegacy --distpath dist/legacy --workpath build/legacy windows_control_center.py
       - name: Include legacy executable and release documentation
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $legacyExe = 'dist/legacy/WindowsControlCenterLegacy.exe'
+          if (-not (Test-Path $legacyExe -PathType Leaf)) {
+            throw "Legacy executable was not created at expected path: $legacyExe"
+          }
           New-Item -ItemType Directory -Force dist/WindowsSuperControlCenterV4/legacy | Out-Null
-          Copy-Item dist/legacy/WindowsControlCenterLegacy.exe dist/WindowsSuperControlCenterV4/legacy/WindowsControlCenterLegacy.exe
+          Copy-Item $legacyExe dist/WindowsSuperControlCenterV4/legacy/WindowsControlCenterLegacy.exe
       - name: Include release notes and license
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
+          $packageDir = 'dist/WindowsSuperControlCenterV4'
+          if (-not (Test-Path $packageDir -PathType Container)) {
+            throw "V4 package directory does not exist: $packageDir"
+          }
           $docs = @(
             "README.md",
             "CHANGELOG.md",
@@ -69,9 +87,38 @@ jobs:
       - name: Create ZIP and SHA-256 manifest
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/WindowsSuperControlCenterV4 -DestinationPath dist/WindowsSuperControlCenterV4-Windows-x64.zip -Force
-          $hash = (Get-FileHash dist/WindowsSuperControlCenterV4-Windows-x64.zip -Algorithm SHA256).Hash.ToLower()
-          "$hash  WindowsSuperControlCenterV4-Windows-x64.zip" | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+          $ErrorActionPreference = 'Stop'
+          $packageDir = 'dist/WindowsSuperControlCenterV4'
+          $zip = 'dist/WindowsSuperControlCenterV4-Windows-x64.zip'
+          $manifest = 'dist/SHA256SUMS.txt'
+          if (-not (Test-Path $packageDir -PathType Container)) {
+            throw "Cannot create release archive: package directory is missing: $packageDir"
+          }
+          if (-not (Test-Path "$packageDir/WindowsSuperControlCenterV4.exe" -PathType Leaf)) {
+            throw 'Cannot create release archive: V4 executable is missing.'
+          }
+          if (-not (Test-Path "$packageDir/legacy/WindowsControlCenterLegacy.exe" -PathType Leaf)) {
+            throw 'Cannot create release archive: bundled legacy executable is missing.'
+          }
+          Compress-Archive -Path $packageDir -DestinationPath $zip -Force
+          if (-not (Test-Path $zip -PathType Leaf)) {
+            throw "Archive creation failed; expected ZIP was not found: $zip"
+          }
+          $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  WindowsSuperControlCenterV4-Windows-x64.zip" | Set-Content $manifest -Encoding ascii
+          if (-not (Test-Path $manifest -PathType Leaf)) {
+            throw "SHA-256 manifest was not created: $manifest"
+          }
+          $verifyDir = Join-Path $env:RUNNER_TEMP 'wsc-archive-verification'
+          if (Test-Path $verifyDir) { Remove-Item $verifyDir -Recurse -Force }
+          Expand-Archive -LiteralPath $zip -DestinationPath $verifyDir -Force
+          if (-not (Test-Path (Join-Path $verifyDir 'WindowsSuperControlCenterV4/WindowsSuperControlCenterV4.exe') -PathType Leaf)) {
+            throw 'Archive verification failed: V4 executable is missing from the ZIP.'
+          }
+          if (-not (Test-Path (Join-Path $verifyDir 'WindowsSuperControlCenterV4/legacy/WindowsControlCenterLegacy.exe') -PathType Leaf)) {
+            throw 'Archive verification failed: legacy executable is missing from the ZIP.'
+          }
+          Get-Content $manifest
       - name: Upload release-candidate artifact
         uses: actions/upload-artifact@v5
         with:
