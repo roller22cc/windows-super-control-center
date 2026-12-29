@@ -102,5 +102,4 @@ jobs:
             dist/WindowsControlCenter.exe
             dist/SHA256SUMS.txt
             dist/SIGNING-STATUS.txt
-          overwrite_files: true
           fail_on_unmatched_files: true
