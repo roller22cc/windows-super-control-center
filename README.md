@@ -32,7 +32,7 @@ Windows Super Control Center is an MIT-licensed, open-source Windows desktop app
 
 Get the latest public build from [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases). For V4.0.0 RC1, download the Windows x64 ZIP and the accompanying `SHA256SUMS.txt` file. Verify the ZIP against the checksum before extracting it.
 
-**Security notice:** The current release candidate is not Authenticode-signed. SHA-256 verifies file integrity; it is not a digital signature and does not remove Windows SmartScreen warnings. Download only from this repository's Releases page.
+**Security notice:** Windows binaries are currently published without Authenticode signatures by project policy. Windows may show SmartScreen or unknown-publisher warnings. SHA-256 helps verify file integrity against the published checksum, but does not authenticate the publisher or remove those warnings. Download only from this repository's Releases page.
 
 ## 简体中文
 
@@ -58,7 +58,7 @@ Windows Super Control Center 是一个基于 MIT 许可证开源的 Windows 桌�
 
 请从 [GitHub Releases](https://github.com/roller22cc/windows-super-control-center/releases) 获取公开版本。V4.0.0 RC1 请下载 Windows x64 ZIP 和配套的 `SHA256SUMS.txt`，解压前先核对校验值。
 
-**安全提示：** 当前候选版本尚未完成 Authenticode 数字签名。SHA-256 只能验证文件完整性，不等同于数字签名，也不能消除 Windows SmartScreen 提示。请只从本仓库的 Releases 页面下载。
+**安全提示：** 根据项目当前发布政策，Windows 程序暂不提供 Authenticode 数字签名。Windows 可能显示 SmartScreen 或未知发布者警告。SHA-256 可用于核对文件是否与公布的校验值一致，但不能验证发布者身份，也不能消除这些警告。请只从本仓库的 Releases 页面下载。
 
 
 ## Project documentation
@@ -135,9 +135,9 @@ GitHub Actions 对 Windows Server 2022 和 2025、Python 3.12 执行编译、V4 
 
 CI 通过不等同于在所有 Windows 10/11 设备、显卡驱动及安全软件组合上的实机验证，也不等同于独立渗透测试或安全认证。安全问题报告方式见 [SECURITY.md](SECURITY.md)。
 
-## 发布与签名
+## 发布与代码签名
 
-正式版本、安装包和校验文件将通过 GitHub Releases 发布。代码签名政策见 [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md)。当前 V4 仍在预览阶段，未完成正式发布验收。
+正式版本、Windows ZIP 和 SHA-256 校验文件将通过 GitHub Releases 发布。根据当前项目政策，Windows 二进制文件不进行 Authenticode 数字签名，也不申请 SignPath 证书。Windows 可能显示 SmartScreen 或未知发布者警告。SHA-256 仅用于完整性核对，不等同于发布者身份验证。详情见 [代码签名与发布完整性政策](CODE_SIGNING_POLICY.md)。当前 V4 仍在预览阶段，未完成正式发布验收。
 
 ## 许可证
 
