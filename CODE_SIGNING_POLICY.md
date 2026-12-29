@@ -37,7 +37,7 @@ A matching SHA-256 checksum helps detect accidental corruption or changes relati
 
 ## Maintainer and review
 
-This project currently has one maintainer: [roller22cc](https://github.com/roller22cc). The maintainer reviews changes and approves releases. GitHub two-factor authentication is enabled. Contributions from others should be reviewed before merging.
+This project currently has one maintainer: [roller22cc](https://github.com/roller22cc). The maintainer reviews changes and approves releases. Contributions from others should be reviewed before merging.
 
 ## Privacy
 
