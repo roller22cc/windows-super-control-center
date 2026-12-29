@@ -32,7 +32,7 @@ jobs:
       - name: Build V4 standalone preview
         run: python -m PyInstaller --noconfirm --clean --windowed --name WindowsSuperControlCenterV4 --collect-all PySide6 wsc_v4.py
       - name: Upload unsigned preview artifact
-        uses: actions/upload-artifact@v5
+        uses: actions/upload-artifact@v7
         with:
           name: WindowsSuperControlCenterV4-preview
           path: dist/WindowsSuperControlCenterV4/
