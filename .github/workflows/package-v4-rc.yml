@@ -46,12 +46,26 @@ jobs:
       - name: Include release notes and license
         shell: pwsh
         run: |
-          Copy-Item README.md dist/WindowsSuperControlCenterV4/README.md
-          Copy-Item CHANGELOG.md dist/WindowsSuperControlCenterV4/CHANGELOG.md
-          Copy-Item RELEASE_NOTES_V4.0.0.md dist/WindowsSuperControlCenterV4/RELEASE_NOTES_V4.0.0.md
-          Copy-Item RELEASE_CHECKLIST_V4.0.0.md dist/WindowsSuperControlCenterV4/RELEASE_CHECKLIST_V4.0.0.md
-          Copy-Item CODE_SIGNING_POLICY.md dist/WindowsSuperControlCenterV4/CODE_SIGNING_POLICY.md
-          Copy-Item LICENSE dist/WindowsSuperControlCenterV4/LICENSE
+          $docs = @(
+            "README.md",
+            "CHANGELOG.md",
+            "RELEASE_NOTES_V4.0.0.md",
+            "RELEASE_CHECKLIST_V4.0.0.md",
+            "CODE_SIGNING_POLICY.md",
+            "ARCHITECTURE.md",
+            "README-V4-ROADMAP.md",
+            "CONTRIBUTING.md",
+            "CODE_OF_CONDUCT.md",
+            "SUPPORT.md",
+            "SECURITY.md",
+            "LICENSE"
+          )
+          foreach ($doc in $docs) {
+            if (-not (Test-Path $doc -PathType Leaf)) {
+              throw "Required release documentation is missing: $doc"
+            }
+            Copy-Item $doc "dist/WindowsSuperControlCenterV4/$doc"
+          }
       - name: Create ZIP and SHA-256 manifest
         shell: pwsh
         run: |
