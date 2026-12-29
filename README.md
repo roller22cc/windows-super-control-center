@@ -1,5 +1,11 @@
 # Windows Super Control Center
 
+[![MIT License](https://img.shields.io/github/license/roller22cc/windows-super-control-center)](LICENSE)
+[![Windows tests](https://github.com/roller22cc/windows-super-control-center/actions/workflows/test-windows.yml/badge.svg)](https://github.com/roller22cc/windows-super-control-center/actions/workflows/test-windows.yml)
+[![CodeQL](https://github.com/roller22cc/windows-super-control-center/actions/workflows/codeql.yml/badge.svg)](https://github.com/roller22cc/windows-super-control-center/actions/workflows/codeql.yml)
+[![Latest release](https://img.shields.io/github/v/release/roller22cc/windows-super-control-center?include_prereleases)](https://github.com/roller22cc/windows-super-control-center/releases)
+
+
 **A desktop toolkit for Windows system monitoring, diagnostics, maintenance, and safe automation.**
 
 Windows Super Control Center is an MIT-licensed, open-source Windows desktop application. V4 uses Python + PySide6 and a Fluent-inspired interface. The legacy V3/Tkinter entry point remains available.
